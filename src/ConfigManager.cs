@@ -1495,8 +1495,11 @@ namespace RSTGameTranslation
         // Set current translation service
         public void SetTranslationService(string service)
         {
-            if (service == "Gemini" || service == "Ollama" || service == "ChatGPT" || service == "Google Translate" || service == "Yandex" || service == "Mistral" || service == "LM Studio" || service == "Microsoft" || service == "Groq" || service == "Custom API")
+            if (service == "Gemini" || service == "Ollama" || service == "ChatGPT" || service == "Google Translate" || service == "Yandex" || service == "Mistral" || service == "LM Studio" || service == "Microsoft" || service == "Groq" || service == "Custom API" || service == FirefoxTranslationService.ServiceName)
             {
+                // The offline engine holds its models in memory; free them when another service is chosen
+                if (service != FirefoxTranslationService.ServiceName)
+                    FirefoxTranslationService.Unload();
                 _currentTranslationService = service;
                 _configValues[TRANSLATION_SERVICE] = service;
                 SaveConfig();
@@ -1653,8 +1656,8 @@ namespace RSTGameTranslation
         // Get prompt for specific translation service
         public string GetServicePrompt(string service)
         {
-            // Google Translate/Yandex don't use prompts
-            if (service == "Google Translate" || service == "Yandex")
+            // Google Translate/Yandex/Firefox Translations don't use prompts
+            if (service == "Google Translate" || service == "Yandex" || service == FirefoxTranslationService.ServiceName)
             {
                 return "";
             }
@@ -1718,8 +1721,8 @@ namespace RSTGameTranslation
         // Save prompt for specific translation service
         public bool SaveServicePrompt(string service, string prompt)
         {
-            // Google Translate/Yandex don't use prompts
-            if (service == "Google Translate" || service == "Yandex")
+            // Google Translate/Yandex/Firefox Translations don't use prompts
+            if (service == "Google Translate" || service == "Yandex" || service == FirefoxTranslationService.ServiceName)
             {
                 return true;
             }

@@ -37,6 +37,7 @@ namespace RSTGameTranslation
                         "Mistral" => MistralTranslationService.WarmUpConnectionAsync(),
                         "Yandex" => YandexTranslationService.WarmUpConnectionAsync(),
                         "Ollama" => OllamaTranslationService.PreloadModelAsync(),
+                        FirefoxTranslationService.ServiceName => FirefoxTranslationService.PreloadAsync(),
                         _ => Task.CompletedTask
                     };
                     await warmUp;

@@ -2166,7 +2166,7 @@ namespace RSTGameTranslation
         // Services that split a combined ##|||## text into pieces and rebuild the separators themselves, so the
         // pieces always come back one per block. AI services get one id-tagged entry per block instead.
         private static bool UsesCombinedTranslationRequest(string service) =>
-            service is "Google Translate" or "Microsoft" or "Yandex";
+            service is "Google Translate" or "Microsoft" or "Yandex" or FirefoxTranslationService.ServiceName;
 
         // A combined translation can only be paired with its blocks by position when every piece is there:
         // one merged or dropped piece would shift every translation after it onto the wrong block
@@ -2937,7 +2937,7 @@ namespace RSTGameTranslation
                     }
                 }
                 // Google Translate / Yandex format: {"translations": [...]}
-                else if (currentService == "Google Translate" || currentService == "Yandex")
+                else if (currentService == "Google Translate" || currentService == "Yandex" || currentService == FirefoxTranslationService.ServiceName)
                 {
                     if (root.TryGetProperty("translations", out JsonElement _))
                     {

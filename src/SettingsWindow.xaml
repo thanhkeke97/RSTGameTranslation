@@ -399,7 +399,25 @@
                                     <ComboBoxItem Content="LM Studio"/>
                                     <ComboBoxItem Content="Microsoft"/>
                                     <ComboBoxItem Content="Custom API"/>
+                                    <ComboBoxItem Content="Firefox Translations"/>
                                 </ComboBox>
+
+                                <!-- Firefox Translations (offline) models - Only visible when Firefox Translations is selected -->
+                                <TextBlock x:Name="firefoxModelLabel" Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Lbl_FirefoxModel]}" Grid.Row="1" Grid.Column="0"
+                                          VerticalAlignment="Top" Margin="0,8,10,0" Visibility="Collapsed"/>
+                                <StackPanel x:Name="firefoxModelPanel" Grid.Row="1" Grid.Column="1" Margin="0,5,0,5" Visibility="Collapsed">
+                                    <TextBlock x:Name="firefoxModelStatusText" TextWrapping="Wrap" Margin="0,3,0,4"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="firefoxModelDownloadButton" MinWidth="90" Padding="8,2" Click="FirefoxModelDownloadButton_Click"
+                                                Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Btn_FirefoxDownload]}"/>
+                                        <Button x:Name="firefoxModelDeleteButton" MinWidth="90" Padding="8,2" Margin="6,0,0,0" Click="FirefoxModelDeleteButton_Click"
+                                                Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Btn_FirefoxDelete]}"/>
+                                    </StackPanel>
+                                    <ProgressBar x:Name="firefoxModelProgressBar" Height="14" Margin="0,6,0,0" Minimum="0" Maximum="100" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="firefoxModelNoteText" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="11"
+                                               Foreground="{DynamicResource MutedBrush}"
+                                               Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Tip_FirefoxTranslations]}"/>
+                                </StackPanel>
                                 
                                 <!-- Gemini API Key - Only visible when Gemini is selected -->
                                 <TextBlock x:Name="geminiApiKeyLabel" Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Lbl_GeminiKey]}" Grid.Row="1" Grid.Column="0" 

@@ -1804,6 +1804,7 @@ namespace RSTGameTranslation
 
                 // Reset the OCR hash to force a fresh comparison after changing source language
                 Logic.Instance.ClearAllTextObjects();
+                RefreshFirefoxModelStatusIfShown();
             }
         }
 
@@ -1832,6 +1833,7 @@ namespace RSTGameTranslation
 
                 // Reset the OCR hash to force a fresh comparison after changing target language
                 Logic.Instance.ClearAllTextObjects();
+                RefreshFirefoxModelStatusIfShown();
             }
         }
 
@@ -2004,6 +2006,7 @@ namespace RSTGameTranslation
             window.sourceLanguageComboBox.SelectionChanged -= window.SourceLanguageComboBox_SelectionChanged;
             window.targetLanguageComboBox.SelectionChanged -= window.TargetLanguageComboBox_SelectionChanged;
             window.SelectLanguagesFromConfig();
+            window.RefreshFirefoxModelStatusIfShown();
             window.sourceLanguageComboBox.SelectionChanged += window.SourceLanguageComboBox_SelectionChanged;
             window.targetLanguageComboBox.SelectionChanged += window.TargetLanguageComboBox_SelectionChanged;
         }
@@ -2203,6 +2206,193 @@ namespace RSTGameTranslation
             }
         }
 
+        // ----- Firefox Translations (offline) models -----
+
+        private System.Threading.CancellationTokenSource? _firefoxDownloadCts;
+        private int _firefoxStatusVersion;
+
+        // The model chain for the current languages; null (with a reason shown) when it cannot be resolved
+        private List<FirefoxTranslationModels.Pair>? GetFirefoxChain(out string? reason)
+        {
+            reason = null;
+            string sourceSetting = ConfigManager.Instance.GetSourceLanguage();
+            string? source = FirefoxTranslationModels.ToFirefoxCode(sourceSetting);
+            string? target = FirefoxTranslationModels.ToFirefoxCode(ConfigManager.Instance.GetTargetLanguage());
+            if (source == null)
+            {
+                reason = LocalizationManager.Instance.Strings["Lbl_FirefoxStatusAuto"];
+                return null;
+            }
+            if (target == null)
+                return null;
+            var chain = FirefoxTranslationModels.ResolveChain(source, target);
+            if (chain.Count == 0)
+            {
+                reason = LocalizationManager.Instance.Strings["Lbl_FirefoxStatusSameLanguage"];
+                return null;
+            }
+            return chain;
+        }
+
+        /// <summary>Show which models the current languages need and whether they are downloaded.</summary>
+        private async Task RefreshFirefoxModelStatusAsync()
+        {
+            if (_firefoxDownloadCts != null)
+                return; // the download shows its own progress
+
+            int version = ++_firefoxStatusVersion;
+            var strings = LocalizationManager.Instance.Strings;
+            firefoxModelDownloadButton.IsEnabled = false;
+            firefoxModelDeleteButton.IsEnabled = false;
+
+            var chain = GetFirefoxChain(out string? reason);
+            if (chain == null)
+            {
+                firefoxModelStatusText.Text = reason ?? "";
+                return;
+            }
+
+            firefoxModelStatusText.Text = strings["Lbl_FirefoxChecking"];
+            IReadOnlyDictionary<string, FirefoxTranslationModels.PairModel>? catalog = null;
+            string? catalogError = null;
+            try
+            {
+                catalog = await FirefoxTranslationModels.GetCatalogAsync();
+            }
+            catch (Exception ex)
+            {
+                catalogError = ex.Message;
+            }
+            if (version != _firefoxStatusVersion)
+                return; // languages changed meanwhile
+
+            var lines = new List<string>();
+            bool canDownload = catalog != null;
+            bool anyInstalled = false;
+            foreach (var pair in chain)
+            {
+                string? installed = FirefoxTranslationModels.ReadInstalledVersion(pair);
+                anyInstalled |= installed != null;
+                FirefoxTranslationModels.PairModel? offered = null;
+                bool isOffered = catalog?.TryGetValue(pair.ToString(), out offered) == true;
+
+                if (catalog != null && !isOffered)
+                {
+                    lines.Add(string.Format(strings["Lbl_FirefoxStatusUnavailable"], pair));
+                    canDownload = false;
+                }
+                else if (installed != null && (offered == null || offered.Version == installed))
+                {
+                    lines.Add(string.Format(strings["Lbl_FirefoxStatusInstalled"], pair, installed));
+                }
+                else if (installed != null && offered != null)
+                {
+                    lines.Add(string.Format(strings["Lbl_FirefoxStatusUpdate"], pair, installed, offered.Version));
+                }
+                else
+                {
+                    lines.Add(string.Format(strings["Lbl_FirefoxStatusMissing"], pair,
+                        offered != null ? FirefoxTranslationModels.FormatSize(offered.TotalSize) : "?"));
+                }
+            }
+
+            bool allInstalled = chain.All(FirefoxTranslationModels.IsInstalled);
+            bool needsDownload = chain.Any(p =>
+            {
+                string? installed = FirefoxTranslationModels.ReadInstalledVersion(p);
+                return installed == null || (catalog != null && catalog.TryGetValue(p.ToString(), out var m) && m.Version != installed);
+            });
+
+            if (chain.Count > 1)
+                lines.Add(strings["Lbl_FirefoxPivotNote"]);
+            if (catalogError != null && !allInstalled)
+                lines.Add(string.Format(strings["Lbl_FirefoxStatusOffline"], catalogError));
+
+            firefoxModelStatusText.Text = string.Join("\n", lines);
+            firefoxModelDownloadButton.IsEnabled = canDownload && needsDownload;
+            firefoxModelDeleteButton.IsEnabled = anyInstalled;
+        }
+
+        private async void FirefoxModelDownloadButton_Click(object sender, RoutedEventArgs e)
+        {
+            var chain = GetFirefoxChain(out _);
+            if (chain == null || _firefoxDownloadCts != null)
+                return;
+
+            var strings = LocalizationManager.Instance.Strings;
+            _firefoxDownloadCts = new System.Threading.CancellationTokenSource();
+            firefoxModelDownloadButton.IsEnabled = false;
+            firefoxModelDeleteButton.IsEnabled = false;
+            firefoxModelProgressBar.Value = 0;
+            firefoxModelProgressBar.Visibility = Visibility.Visible;
+
+            var progress = new Progress<(string Message, int Percent)>(p =>
+            {
+                firefoxModelProgressBar.Value = p.Percent;
+                if (p.Message.Length > 0)
+                    firefoxModelStatusText.Text = p.Message;
+            });
+
+            try
+            {
+                // The models being replaced may be loaded
+                FirefoxTranslationService.Unload();
+                await FirefoxTranslationModels.DownloadAsync(chain, progress, _firefoxDownloadCts.Token);
+                Logic.Instance.ResetHash();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Firefox Translations] Download failed: {ex}");
+                MessageBox.Show(string.Format(strings["Msg_FirefoxDownloadFailed"], ex.Message),
+                    strings["Title_FirefoxTranslations"], MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                _firefoxDownloadCts.Dispose();
+                _firefoxDownloadCts = null;
+                firefoxModelProgressBar.Visibility = Visibility.Collapsed;
+                await RefreshFirefoxModelStatusAsync();
+            }
+        }
+
+        private async void FirefoxModelDeleteButton_Click(object sender, RoutedEventArgs e)
+        {
+            var chain = GetFirefoxChain(out _);
+            if (chain == null)
+                return;
+            var installed = chain.Where(FirefoxTranslationModels.IsInstalled).ToList();
+            if (installed.Count == 0)
+                return;
+
+            var strings = LocalizationManager.Instance.Strings;
+            if (MessageBox.Show(string.Format(strings["Msg_FirefoxConfirmDelete"], string.Join(", ", installed)),
+                    strings["Title_FirefoxTranslations"], MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                FirefoxTranslationService.Unload();
+                foreach (var pair in installed)
+                    FirefoxTranslationModels.Delete(pair);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Firefox Translations] Delete failed: {ex.Message}");
+                MessageBox.Show(ex.Message, strings["Title_FirefoxTranslations"], MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            await RefreshFirefoxModelStatusAsync();
+        }
+
+        // The languages changed: the offline service may need other models
+        private void RefreshFirefoxModelStatusIfShown()
+        {
+            if (firefoxModelPanel != null && firefoxModelPanel.Visibility == Visibility.Visible)
+                _ = RefreshFirefoxModelStatusAsync();
+        }
+
         // Update service-specific settings visibility
         private void UpdateServiceSpecificSettings(string selectedService)
         {
@@ -2218,6 +2408,7 @@ namespace RSTGameTranslation
                 bool isYandexSelected = selectedService == "Yandex";
                 bool isGroqSelected = selectedService == "Groq";
                 bool isMicrosoftSelected = selectedService == "Microsoft";
+                bool isFirefoxSelected = selectedService == FirefoxTranslationService.ServiceName;
 
                 // Make sure the window is fully loaded and controls are initialized
                 if (ollamaUrlLabel == null || ollamaUrlTextBox == null ||
@@ -2325,8 +2516,14 @@ namespace RSTGameTranslation
                 googleFreeFallbackLabel.Visibility = isGoogleTranslateSelected ? Visibility.Visible : Visibility.Collapsed;
                 googleFreeFallbackComboBox.Visibility = isGoogleTranslateSelected ? Visibility.Visible : Visibility.Collapsed;
 
-                // Hide prompt template for Google Translate / Yandex / Microsoft
-                bool showPromptTemplate = !isGoogleTranslateSelected && !isYandexSelected && !isMicrosoftSelected;
+                // Show/hide Firefox Translations (offline) model settings
+                firefoxModelLabel.Visibility = isFirefoxSelected ? Visibility.Visible : Visibility.Collapsed;
+                firefoxModelPanel.Visibility = isFirefoxSelected ? Visibility.Visible : Visibility.Collapsed;
+                if (isFirefoxSelected)
+                    _ = RefreshFirefoxModelStatusAsync();
+
+                // Hide prompt template for Google Translate / Yandex / Microsoft / Firefox Translations
+                bool showPromptTemplate = !isGoogleTranslateSelected && !isYandexSelected && !isMicrosoftSelected && !isFirefoxSelected;
 
                 // API key is only visible for Google Translate if Cloud API is selected
                 bool showGoogleTranslateApiKey = isGoogleTranslateSelected &&

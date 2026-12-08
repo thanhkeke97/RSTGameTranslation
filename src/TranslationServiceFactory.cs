@@ -27,6 +27,7 @@ namespace RSTGameTranslation
                 "Mistral" => new MistralTranslationService(),
                 "Groq" => new GroqTranslationService(),
                 "Microsoft" => new MicrosoftLegacyTranslationService(),
+                FirefoxTranslationService.ServiceName => new FirefoxTranslationService(),
                 _ => new GeminiTranslationService() // Default to Gemini if unknown
             };
         }
@@ -50,6 +51,7 @@ namespace RSTGameTranslation
                 "Mistral" => new MistralTranslationService(),
                 "Groq" => new GroqTranslationService(),
                 "Microsoft" => new MicrosoftLegacyTranslationService(),
+                FirefoxTranslationService.ServiceName => new FirefoxTranslationService(),
                 _ => throw new ArgumentException($"Unknown translation service: {serviceName}")
             };
         }
