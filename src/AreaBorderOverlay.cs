@@ -34,6 +34,8 @@ namespace RSTGameTranslation
         private static DispatcherTimer? s_hideTimer;
         private static bool s_numbered;
         private static int s_highlightIndex;
+        // Number shown on the first outline (e.g. 3 when only area 3 is outlined)
+        private static int s_firstNumber = 1;
 
         public static bool IsVisible => s_windows.Count > 0;
 
@@ -43,11 +45,13 @@ namespace RSTGameTranslation
         /// <paramref name="autoHide"/> the outlines disappear by themselves after that time,
         /// otherwise they stay until <see cref="Hide"/>.
         /// </summary>
-        public static void Show(IReadOnlyList<TranslationAreaInfo> areas, bool numbered, int highlightIndex, TimeSpan? autoHide)
+        public static void Show(IReadOnlyList<TranslationAreaInfo> areas, bool numbered, int highlightIndex, TimeSpan? autoHide,
+                                int firstNumber = 1)
         {
             Hide();
             s_numbered = numbered;
             s_highlightIndex = highlightIndex;
+            s_firstNumber = firstNumber;
             CreateWindows(areas);
 
             if (autoHide is TimeSpan delay && s_windows.Count > 0)
@@ -88,7 +92,7 @@ namespace RSTGameTranslation
             {
                 try
                 {
-                    s_windows.Add(CreateWindow(areas[i], i, s_numbered, i == s_highlightIndex));
+                    s_windows.Add(CreateWindow(areas[i], i + s_firstNumber - 1, s_numbered, i == s_highlightIndex));
                 }
                 catch (Exception ex)
                 {

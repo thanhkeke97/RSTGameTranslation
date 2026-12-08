@@ -451,6 +451,7 @@ namespace RSTGameTranslation
             KeyboardShortcuts.SelectTranslationRegion += (s, e) => SelectAreaButton_Click(selectAreaButton, new RoutedEventArgs());
             KeyboardShortcuts.ClearSelectedAreaRequested += (s, e) => clearSelectedArea();
             KeyboardShortcuts.ShowAreaRequested += (s, e) => ShowAreaButton_Click(showAreaButton, new RoutedEventArgs());
+            KeyboardShortcuts.SelectAreaRequested += (s, index) => SwitchToTranslationArea(index);
 
             // Audio service hotkey
             KeyboardShortcuts.AudioServiceToggleRequested += async (s, e) =>
@@ -1150,9 +1151,11 @@ namespace RSTGameTranslation
         private void ShowAreaBordersAfterSelection()
         {
             bool multi = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
+            // After a new selection every area is outlined again
+            _outlineOnlyCurrentArea = false;
             // The newest area is the current one: last in the list with multi area on, the only one otherwise
-            List<TranslationAreaInfo> areas = GetActiveAreas();
-            int newest = areas.Count - 1;
+            List<TranslationAreaInfo> areas = GetOutlinedAreas();
+            int newest = GetOutlineHighlightIndex(areas);
             if (isStarted)
             {
                 AreaBorderOverlay.Show(areas, multi, newest, TimeSpan.FromSeconds(2));
@@ -1419,6 +1422,8 @@ namespace RSTGameTranslation
         public void OnMultiAreaModeChanged()
         {
             multiAreaCheckBox.IsChecked = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
+            // Area 1..5 hotkeys are only registered while areas are switched one at a time
+            KeyboardShortcuts.ReloadHotkeys();
             if (!hasSelectedTranslationArea) return;
             AreaBorderOverlay.Hide();
             if (MonitorWindow.Instance.textOverlayCanvas != null)
@@ -1444,8 +1449,96 @@ namespace RSTGameTranslation
         }
 
         /// <summary>
-        /// The areas captured on each tick: every saved area with multi area on, otherwise just the
-        /// current (newest) one.
+        /// Switch mode: translate area <paramref name="index"/> (zero-based) from now on. Bound to the
+        /// Area 1..5 hotkeys, which are only active while multi area is on in switch mode.
+        /// </summary>
+        public void SwitchToTranslationArea(int index)
+        {
+            if (!ConfigManager.Instance.IsAreaSwitchingActive())
+                return;
+
+            if (!hasSelectedTranslationArea || savedTranslationAreas.Count == 0)
+            {
+                Console.WriteLine("No translation areas available. Please select an area first.");
+                return;
+            }
+
+            if (index < 0 || index >= savedTranslationAreas.Count)
+            {
+                Console.WriteLine($"Invalid area index: {index + 1}. Available areas: {savedTranslationAreas.Count}");
+                ShowFastNotification(LocalizationManager.Instance.Strings["Title_AreaSwitch"],
+                    string.Format(LocalizationManager.Instance.Strings["Msg_AreaNotFound"], index + 1, savedTranslationAreas.Count), 2000);
+                return;
+            }
+
+            if (index == currentAreaIndex)
+            {
+                ShowCurrentAreaOutline();
+                return;
+            }
+
+            currentAreaIndex = index;
+            TranslationAreaInfo area = savedTranslationAreas[index];
+            Console.WriteLine($"Switched to translation area {index + 1}: X={area.X}, Y={area.Y}, Width={area.Width}, Height={area.Height}");
+
+            // Text of the previous area does not belong to the new capture rectangle
+            if (MonitorWindow.Instance.textOverlayCanvas != null)
+            {
+                Logic.Instance.ClearAllTextObjects();
+                MonitorWindow.Instance.RefreshOverlays();
+            }
+            Logic.Instance.ResetHash();
+            UpdateCustomCaptureRect();
+
+            // Single-shot mode: read the newly chosen area once
+            if (isStarted && !ConfigManager.Instance.IsAutoOCREnabled())
+                isStopOCR = false;
+
+            ShowCurrentAreaOutline();
+            ShowFastNotification(LocalizationManager.Instance.Strings["Title_AreaSwitch"],
+                string.Format(LocalizationManager.Instance.Strings["Msg_SwitchedToArea"], index + 1), 1500);
+        }
+
+        // Set while the outlines show only the area just switched to (not every saved area), so moving
+        // with the game window redraws just that one
+        private bool _outlineOnlyCurrentArea;
+
+        // Briefly outline only the area now being translated, with its own number (e.g. "3" for area 3)
+        private void ShowCurrentAreaOutline()
+        {
+            if (currentAreaIndex < 0 || currentAreaIndex >= savedTranslationAreas.Count)
+                return;
+            _outlineOnlyCurrentArea = true;
+            AreaBorderOverlay.Show(new List<TranslationAreaInfo> { savedTranslationAreas[currentAreaIndex] },
+                numbered: true, highlightIndex: 0, TimeSpan.FromSeconds(1.5), firstNumber: currentAreaIndex + 1);
+        }
+
+        /// <summary>
+        /// The areas to outline: right after a switch only the current area; otherwise in switch mode
+        /// every saved area (so their numbers match the Area 1..5 hotkeys), else the active ones.
+        /// </summary>
+        private List<TranslationAreaInfo> GetOutlinedAreas()
+        {
+            if (hasSelectedTranslationArea && ConfigManager.Instance.IsAreaSwitchingActive())
+            {
+                if (_outlineOnlyCurrentArea && currentAreaIndex >= 0 && currentAreaIndex < savedTranslationAreas.Count)
+                    return new List<TranslationAreaInfo> { savedTranslationAreas[currentAreaIndex] };
+                return new List<TranslationAreaInfo>(savedTranslationAreas);
+            }
+            return GetActiveAreas();
+        }
+
+        // Which outline is highlighted: the area being translated in switch mode, else the newest one
+        private int GetOutlineHighlightIndex(List<TranslationAreaInfo> outlined)
+        {
+            if (ConfigManager.Instance.IsAreaSwitchingActive())
+                return currentAreaIndex;
+            return outlined.Count - 1;
+        }
+
+        /// <summary>
+        /// The areas captured on each tick: every saved area with multi area on in parallel mode,
+        /// otherwise just the current one (the newest, or the one picked with Area 1..5 in switch mode).
         /// </summary>
         private List<TranslationAreaInfo> GetActiveAreas()
         {
@@ -1453,7 +1546,7 @@ namespace RSTGameTranslation
             if (!hasSelectedTranslationArea || savedTranslationAreas.Count == 0)
                 return active;
 
-            if (ConfigManager.Instance.IsMultiSelectionAreaEnabled())
+            if (ConfigManager.Instance.IsMultiSelectionAreaEnabled() && !ConfigManager.Instance.IsMultiAreaSwitchMode())
             {
                 active.AddRange(savedTranslationAreas);
             }
@@ -1534,7 +1627,7 @@ namespace RSTGameTranslation
                 savedTranslationAreas[i] = area;
             }
             _areaWindowAnchor = position;
-            AreaBorderOverlay.MoveTo(GetActiveAreas());
+            AreaBorderOverlay.MoveTo(GetOutlinedAreas());
             Console.WriteLine($"Game window moved by ({dx}, {dy}), translation areas moved with it");
             return true;
         }

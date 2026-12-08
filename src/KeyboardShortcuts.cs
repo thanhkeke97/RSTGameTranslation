@@ -112,6 +112,11 @@ namespace RSTGameTranslation
             ("Clear Areas", () => ClearAreasRequested?.Invoke(null, EventArgs.Empty)),
             ("Clear Selected Area", () => ClearSelectedAreaRequested?.Invoke(null, EventArgs.Empty)),
             ("Show Area", () => ShowAreaRequested?.Invoke(null, EventArgs.Empty)),
+            ("Area 1", () => SelectAreaRequested?.Invoke(null, 0)),
+            ("Area 2", () => SelectAreaRequested?.Invoke(null, 1)),
+            ("Area 3", () => SelectAreaRequested?.Invoke(null, 2)),
+            ("Area 4", () => SelectAreaRequested?.Invoke(null, 3)),
+            ("Area 5", () => SelectAreaRequested?.Invoke(null, 4)),
             ("Audio Service", () => AudioServiceToggleRequested?.Invoke(null, EventArgs.Empty)),
             ("Swap Languages", () => SwapLanguagesRequested?.Invoke(null, EventArgs.Empty)),
             ("Retry Translation", () => RetryTranslationRequested?.Invoke(null, EventArgs.Empty)),
@@ -153,7 +158,19 @@ namespace RSTGameTranslation
         private static bool _isPolling = false;
 
         public static event EventHandler? SwapLanguagesRequested;
-        
+
+        // Area 1..5 hotkeys: switch to that translation area (argument = zero-based area index)
+        public static event EventHandler<int>? SelectAreaRequested;
+
+        // The Area 1..5 hotkeys only mean something while areas are translated one at a time. Otherwise
+        // they are not registered and the hook lets the keys through, so Alt+1..5 keep working in games.
+        private static bool IsAreaSwitchFunction(string function) => function.StartsWith("Area ", StringComparison.Ordinal);
+
+        private static bool IsFunctionAvailable(string function)
+        {
+            return !IsAreaSwitchFunction(function) || ConfigManager.Instance.IsAreaSwitchingActive();
+        }
+
         static KeyboardShortcuts()
         {
             // Initialize key code map
@@ -499,6 +516,9 @@ namespace RSTGameTranslation
 
         private static void RegisterFunctionHotkey(string functionName, int hotkeyId)
         {
+            if (!IsFunctionAvailable(functionName))
+                return;
+
             if (_parsedHotkeys.TryGetValue(functionName, out var hotkeyInfo))
             {
                 uint modifiers = hotkeyInfo.modifiers | MOD_NOREPEAT;
@@ -542,7 +562,7 @@ namespace RSTGameTranslation
             }
 
             int index = Array.FindIndex(_hotkeyFunctions, f => f.Name == function);
-            if (index < 0)
+            if (index < 0 || !IsFunctionAvailable(function))
             {
                 return false;
             }
@@ -599,7 +619,8 @@ namespace RSTGameTranslation
                                 string function = kvp.Key;
                                 var (modifiers, vkCode) = kvp.Value;
 
-                                bool isHotkeyPressed = currentModifiers == modifiers && IsKeyPressed(vkCode);
+                                bool isHotkeyPressed = currentModifiers == modifiers && IsKeyPressed(vkCode) &&
+                                                       IsFunctionAvailable(function);
                                 keyStates.TryGetValue(function, out bool wasPressed);
 
                                 // If the hotkey state changed from not pressed to pressed
@@ -747,7 +768,7 @@ namespace RSTGameTranslation
                                 var (modifiers, keyCode) = kvp.Value;
 
                                 // Modifiers must match exactly, so e.g. Ctrl+Alt+G does not trigger Alt+G
-                                if (vkCode == keyCode && currentModifiers == modifiers)
+                                if (vkCode == keyCode && currentModifiers == modifiers && IsFunctionAvailable(kvp.Key))
                                 {
                                     Console.WriteLine($"Global shortcut detected: {kvp.Key}");
                                     _heldHotkeyKeys[vkCode] = now;

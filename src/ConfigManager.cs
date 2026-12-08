@@ -56,6 +56,11 @@ namespace RSTGameTranslation
         public const string HOTKEY_CLEAR_AREAS = "hotkey_clear_areas";
         public const string HOTKEY_CLEAR_SELECTED_AREA = "Clear Selected Area";
         public const string HOTKEY_SHOW_AREA = "Show Area";
+        public const string HOTKEY_AREA_1 = "hotkey_area_1";
+        public const string HOTKEY_AREA_2 = "hotkey_area_2";
+        public const string HOTKEY_AREA_3 = "hotkey_area_3";
+        public const string HOTKEY_AREA_4 = "hotkey_area_4";
+        public const string HOTKEY_AREA_5 = "hotkey_area_5";
         public const string HOTKEY_CHATBOX = "hotkey_chatbox";
         public const string HOTKEY_AUDIO_SERVICE = "hotkey_audio_service";
         public const string HOTKEY_SWAP_LANGUAGES = "hotkey_swap_languages";
@@ -218,6 +223,11 @@ namespace RSTGameTranslation
 
         // Multi selection area
         public const string MULTI_SELECTION_AREA = "MultiSelectionArea";
+        // With multi area on: "parallel" translates every area at once, "switch" translates one area
+        // at a time and the Area 1..5 hotkeys switch between them
+        public const string MULTI_AREA_MODE = "MultiAreaMode";
+        public const string MULTI_AREA_MODE_PARALLEL = "parallel";
+        public const string MULTI_AREA_MODE_SWITCH = "switch";
         public const string WINDOW_SELECTOR_AT_STARTUP = "window_selector_at_startup";
         public const string MINIMIZE_ON_SELECT_AREA = "minimize_on_select_area";
         public const string HIDE_STALE_TRANSLATION = "hide_stale_translation";
@@ -451,19 +461,6 @@ namespace RSTGameTranslation
                 SaveConfig();
             }
 
-            // Switching between translation areas (Alt+1..5) was removed: every selected area is
-            // translated now
-            bool removedAreaHotkeys = false;
-            for (int i = 1; i <= 5; i++)
-            {
-                removedAreaHotkeys |= _configValues.Remove($"hotkey_area_{i}");
-            }
-            if (removedAreaHotkeys)
-            {
-                Console.WriteLine("Removing deprecated translation area hotkeys from config");
-                SaveConfig();
-            }
-
             // Audio defaults changed: the pause before an utterance is cut is now 1000 ms (was 500,
             // then 300 — too short, it split sentences at every breath) and the longest segment is
             // 5 s (was 3, which the recognizer silently raised to 10). Configs still holding an old
@@ -633,6 +630,7 @@ namespace RSTGameTranslation
             _configValues[OVERLAY_BACKGROUND_COLOR] = "#FF000000";
             _configValues[OVERLAY_TEXT_COLOR] = "#FFFFFFFF";
             _configValues[MULTI_SELECTION_AREA] = "false";
+            _configValues[MULTI_AREA_MODE] = MULTI_AREA_MODE_PARALLEL;
             _configValues[WINDOW_SELECTOR_AT_STARTUP] = "true";
             _configValues[MINIMIZE_ON_SELECT_AREA] = "true";
             _configValues[HIDE_STALE_TRANSLATION] = "false";
@@ -644,6 +642,11 @@ namespace RSTGameTranslation
             _configValues[HOTKEY_CLEAR_AREAS] = "ALT+R";
             _configValues[HOTKEY_CLEAR_SELECTED_AREA] = "ALT+H";
             _configValues[HOTKEY_SHOW_AREA] = "ALT+B";
+            _configValues[HOTKEY_AREA_1] = "ALT+1";
+            _configValues[HOTKEY_AREA_2] = "ALT+2";
+            _configValues[HOTKEY_AREA_3] = "ALT+3";
+            _configValues[HOTKEY_AREA_4] = "ALT+4";
+            _configValues[HOTKEY_AREA_5] = "ALT+5";
             _configValues[HOTKEY_AUDIO_SERVICE] = "ALT+K";
             _configValues[HOTKEY_SWAP_LANGUAGES] = "ALT+V";
             _configValues[HOTKEY_RETRY_TRANSLATION] = "ALT+T";
@@ -1239,6 +1242,11 @@ namespace RSTGameTranslation
             ["Clear Areas"] = (HOTKEY_CLEAR_AREAS, "ALT+R"),
             ["Clear Selected Area"] = (HOTKEY_CLEAR_SELECTED_AREA, "ALT+H"),
             ["Show Area"] = (HOTKEY_SHOW_AREA, "ALT+B"),
+            ["Area 1"] = (HOTKEY_AREA_1, "ALT+1"),
+            ["Area 2"] = (HOTKEY_AREA_2, "ALT+2"),
+            ["Area 3"] = (HOTKEY_AREA_3, "ALT+3"),
+            ["Area 4"] = (HOTKEY_AREA_4, "ALT+4"),
+            ["Area 5"] = (HOTKEY_AREA_5, "ALT+5"),
             ["Audio Service"] = (HOTKEY_AUDIO_SERVICE, "ALT+K"),
             ["Swap Languages"] = (HOTKEY_SWAP_LANGUAGES, "ALT+V"),
             ["Retry Translation"] = (HOTKEY_RETRY_TRANSLATION, "ALT+T"),
@@ -3117,6 +3125,27 @@ namespace RSTGameTranslation
             return value.ToLower() == "true";
         }
 
+        // Multi area translation mode: true = one area at a time (switched with the Area 1..5
+        // hotkeys), false = every area translated together
+        public bool IsMultiAreaSwitchMode()
+        {
+            return string.Equals(GetValue(MULTI_AREA_MODE, MULTI_AREA_MODE_PARALLEL).Trim(),
+                MULTI_AREA_MODE_SWITCH, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public void SetMultiAreaSwitchMode(bool switchMode)
+        {
+            _configValues[MULTI_AREA_MODE] = switchMode ? MULTI_AREA_MODE_SWITCH : MULTI_AREA_MODE_PARALLEL;
+            SaveConfig();
+            Console.WriteLine($"Multi area mode set to: {_configValues[MULTI_AREA_MODE]}");
+        }
+
+        // Several areas are kept but only the current one is translated
+        public bool IsAreaSwitchingActive()
+        {
+            return IsMultiSelectionAreaEnabled() && IsMultiAreaSwitchMode();
+        }
+
         // Whether the game window picker opens by itself when the app starts
         public bool IsWindowSelectorAtStartupEnabled()
         {
@@ -3775,7 +3804,7 @@ namespace RSTGameTranslation
         private static readonly string[] ProfileKeyList =
         {
             // Where to read
-            TRANSLATION_AREAS, MULTI_SELECTION_AREA, SELECTED_SCREEN_INDEX, EXCLUDE_REGIONS, SHOW_EXCLUDE_REGIONS,
+            TRANSLATION_AREAS, MULTI_SELECTION_AREA, MULTI_AREA_MODE, SELECTED_SCREEN_INDEX, EXCLUDE_REGIONS, SHOW_EXCLUDE_REGIONS,
             // Languages
             SOURCE_LANGUAGE, TARGET_LANGUAGE,
             // OCR

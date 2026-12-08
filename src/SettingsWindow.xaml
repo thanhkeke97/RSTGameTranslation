@@ -972,9 +972,18 @@
                                 <!-- Multi Selection Area -->
                                 <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Lbl_MultiSelection]}" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0"
                                     ToolTip="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Tip_MultiSelection]}"/>
-                                <CheckBox x:Name="multiSelectionAreaCheckBox" Grid.Row="2" Grid.Column="1" Margin="0,5"
-                                         Checked="MultiSelectionAreaCheckBox_CheckedChanged"
-                                         Unchecked="MultiSelectionAreaCheckBox_CheckedChanged"/>
+                                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,5">
+                                    <CheckBox x:Name="multiSelectionAreaCheckBox" VerticalAlignment="Center"
+                                             Checked="MultiSelectionAreaCheckBox_CheckedChanged"
+                                             Unchecked="MultiSelectionAreaCheckBox_CheckedChanged"/>
+                                    <!-- Multi area mode: translate every area together, or one at a time (ALT+1..5) -->
+                                    <ComboBox x:Name="multiAreaModeComboBox" Margin="12,0,0,0" MinWidth="220" VerticalAlignment="Center"
+                                             SelectionChanged="MultiAreaModeComboBox_SelectionChanged"
+                                             ToolTip="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Tip_MultiAreaMode]}">
+                                        <ComboBoxItem Tag="parallel" Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Cmb_MultiAreaParallel]}"/>
+                                        <ComboBoxItem Tag="switch" Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Cmb_MultiAreaSwitch]}"/>
+                                    </ComboBox>
+                                </StackPanel>
 
                                 <!-- Auto OCR -->
                                 <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Lbl_AutoOCR]}" Grid.Row="3" Grid.Column="0"

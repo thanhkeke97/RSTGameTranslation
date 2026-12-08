@@ -1112,6 +1112,7 @@ namespace RSTGameTranslation
 
             // Set multi selection area from config
             multiSelectionAreaCheckBox.IsChecked = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
+            LoadMultiAreaMode();
             windowSelectorAtStartupCheckBox.IsChecked = ConfigManager.Instance.IsWindowSelectorAtStartupEnabled();
             minimizeOnSelectAreaCheckBox.IsChecked = ConfigManager.Instance.IsMinimizeOnSelectAreaEnabled();
             if (!ConfigManager.Instance.IsMultiSelectionAreaEnabled())
@@ -1372,7 +1373,12 @@ namespace RSTGameTranslation
             ("Clear Areas", "Lbl_ClearAllAreas", "hotKeyClearAreas"),
             ("Clear Selected Area", "Lbl_ClearSelectedArea", "hotKeyClearPreviousArea"),
             ("Show Area", "Lbl_ShowAreaBorder", "hotKeyShowArea"),
-            ("ChatBox", "Lbl_ToggleChatBox", "hotKeyChatBox"),
+            ("Area 1", "Lbl_SelectArea1", "hotKeyArea1"),
+            ("Area 2", "Lbl_SelectArea2", "hotKeyArea2"),
+            ("Area 3", "Lbl_SelectArea3", "hotKeyArea3"),
+            ("Area 4", "Lbl_SelectArea4", "hotKeyArea4"),
+            ("Area 5", "Lbl_SelectArea5", "hotKeyArea5"),
+            ("ChatBox","Lbl_ToggleChatBox", "hotKeyChatBox"),
             ("Audio Service", "Btn_AudioService", "hotKeyAudio"),
             ("Swap Languages", "Lbl_SwapLanguages", "hotKeySwapLanguages"),
             ("Retry Translation", "Lbl_TranslationRetry", "hotKeyRetryTranslate"),
@@ -5600,7 +5606,42 @@ namespace RSTGameTranslation
                 );
             }
             isNeedShowMessage = !enabled;
+            multiAreaModeComboBox.IsEnabled = enabled;
             if (!_isInitializing) MainWindow.Instance?.OnMultiAreaModeChanged();
+        }
+
+        private bool _loadingMultiAreaMode;
+
+        // Show the multi area mode from config; it only matters while multi area is on
+        private void LoadMultiAreaMode()
+        {
+            _loadingMultiAreaMode = true;
+            try
+            {
+                multiAreaModeComboBox.SelectedIndex = ConfigManager.Instance.IsMultiAreaSwitchMode() ? 1 : 0;
+                multiAreaModeComboBox.IsEnabled = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
+            }
+            finally
+            {
+                _loadingMultiAreaMode = false;
+            }
+        }
+
+        // Translate all areas together, or one at a time switched with the Area 1..5 hotkeys
+        private void MultiAreaModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializing || _loadingMultiAreaMode)
+                return;
+            if (multiAreaModeComboBox.SelectedItem is not ComboBoxItem { Tag: string mode })
+                return;
+
+            bool switchMode = mode == ConfigManager.MULTI_AREA_MODE_SWITCH;
+            if (switchMode == ConfigManager.Instance.IsMultiAreaSwitchMode())
+                return;
+
+            ConfigManager.Instance.SetMultiAreaSwitchMode(switchMode);
+            Console.WriteLine($"Settings window: Multi area mode set to {mode}");
+            MainWindow.Instance?.OnMultiAreaModeChanged();
         }
 
         // Mirror a multi-area on/off change made on the MainWindow toolbar without re-running the change handler
@@ -5614,6 +5655,7 @@ namespace RSTGameTranslation
             window.multiSelectionAreaCheckBox.Unchecked -= window.MultiSelectionAreaCheckBox_CheckedChanged;
             window.multiSelectionAreaCheckBox.IsChecked = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
             window.isNeedShowMessage = !ConfigManager.Instance.IsMultiSelectionAreaEnabled();
+            window.LoadMultiAreaMode();
             window.multiSelectionAreaCheckBox.Checked += window.MultiSelectionAreaCheckBox_CheckedChanged;
             window.multiSelectionAreaCheckBox.Unchecked += window.MultiSelectionAreaCheckBox_CheckedChanged;
         }
