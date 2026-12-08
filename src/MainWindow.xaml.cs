@@ -73,7 +73,8 @@ namespace RSTGameTranslation
         private const int TITLE_BAR_HEIGHT = 50; // Height of our custom title bar (includes 10px for resize)
         private const int FOOTER_BAR_HEIGHT = 30; // Height of our custom title bar (includes 10px for resize)
 
-        bool _bOCRCheckIsWanted = false;
+        // Cleared on the UI thread when an OCR pass starts, set again from the background OCR task when it ends
+        volatile bool _bOCRCheckIsWanted = false;
         public void SetOCRCheckIsWanted(bool bCaptureIsWanted) { _bOCRCheckIsWanted = bCaptureIsWanted; }
         public bool GetOCRCheckIsWanted() { return _bOCRCheckIsWanted; }
         private bool isStarted = false;
@@ -699,26 +700,83 @@ namespace RSTGameTranslation
             // Clone() copies lazily, so this costs almost nothing unless the frame is sampled.
             Logic.Instance.SetOcrSourceFrame(ConfigManager.Instance.IsAutoSetOverlayBackground() ? (Bitmap)image.Clone() : null);
 
-            // Optional: keep only subtitle-colored pixels so a faint watermark behind the text isn't read.
-            // The overlay background above is still sampled from the unfiltered frame.
-            Stopwatch filterWatch = Stopwatch.StartNew();
-            using Bitmap? colorFiltered = TextColorFilter.ApplyIfEnabled(image);
-            Bitmap ocrImage = colorFiltered ?? image;
-            if (colorFiltered != null)
-                Console.WriteLine($"Text color filter: {filterWatch.ElapsedMilliseconds}ms ({image.Width}x{image.Height})");
-
+            // Read UI state here, on the UI thread, before handing the frame to the background
             string sourceLanguage = (sourceLanguageComboBox?.SelectedItem as ComboBoxItem)?.Content?.ToString()!;
-            if (GetSelectedOcrMethod() == "Windows OCR")
+            bool useWindowsOcr = GetSelectedOcrMethod() == "Windows OCR";
+
+            // The caller disposes the captured bitmap as soon as this method returns, and GDI+ bitmaps
+            // must not be shared across threads, so the background task gets its own deep copy.
+            Bitmap frame;
+            try
             {
-                Logic.Instance.ProcessWithWindowsOCR(ocrImage, sourceLanguage);
+                frame = new Bitmap(image);
             }
-            else
+            catch (Exception ex)
             {
-                Logic.Instance.ProcessWithOneOCR(ocrImage, sourceLanguage, colorFiltered != null ? image : null);
+                Console.WriteLine($"Error copying frame for OCR: {ex.Message}");
+                SetOCRCheckIsWanted(true);
+                return;
             }
 
-            stopwatch.Stop();
-            Console.WriteLine($"OCR processing completed in {stopwatch.ElapsedMilliseconds}ms");
+            // Color filter and OCR run off the UI thread so that capture/OCR never stalls the UI
+            Task.Run(() => RunOcrInBackground(frame, sourceLanguage, useWindowsOcr, stopwatch));
+        }
+
+        // Runs on a thread-pool thread. Owns (and disposes) the frame. The OCR result is handed back to
+        // the UI thread by the OCR managers (Dispatcher.Invoke), and they re-arm SetOCRCheckIsWanted(true).
+        private static void RunOcrInBackground(Bitmap frame, string sourceLanguage, bool useWindowsOcr, Stopwatch stopwatch)
+        {
+            Bitmap? colorFiltered = null;
+            try
+            {
+                // Optional: keep only subtitle-colored pixels so a faint watermark behind the text isn't read.
+                // The overlay background is still sampled from the unfiltered frame (SetOcrSourceFrame).
+                Stopwatch filterWatch = Stopwatch.StartNew();
+                colorFiltered = TextColorFilter.ApplyIfEnabled(frame);
+                if (colorFiltered != null)
+                    Console.WriteLine($"Text color filter: {filterWatch.ElapsedMilliseconds}ms ({frame.Width}x{frame.Height})");
+
+                if (useWindowsOcr)
+                {
+                    // Takes ownership of the bitmap it is given; the unfiltered frame is not needed further
+                    if (colorFiltered != null)
+                    {
+                        frame.Dispose();
+                        Logic.Instance.ProcessWithWindowsOCR(colorFiltered, sourceLanguage);
+                    }
+                    else
+                    {
+                        Logic.Instance.ProcessWithWindowsOCR(frame, sourceLanguage);
+                    }
+                }
+                else if (colorFiltered != null)
+                {
+                    // OneOCR runs synchronously, so the scene frame (used for speech bubble detection)
+                    // can be disposed once the call returns
+                    try
+                    {
+                        Logic.Instance.ProcessWithOneOCR(colorFiltered, sourceLanguage, frame);
+                    }
+                    finally
+                    {
+                        frame.Dispose();
+                    }
+                }
+                else
+                {
+                    Logic.Instance.ProcessWithOneOCR(frame, sourceLanguage);
+                }
+
+                stopwatch.Stop();
+                Console.WriteLine($"OCR processing completed in {stopwatch.ElapsedMilliseconds}ms");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in background OCR: {ex.Message}");
+                colorFiltered?.Dispose();
+                frame.Dispose();
+                MainWindow.Instance?.SetOCRCheckIsWanted(true);
+            }
         }
 
         // Black out, on a copy of the bitmap whose top-left pixel is at (originX, originY):

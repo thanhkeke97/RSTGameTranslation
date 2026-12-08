@@ -42,7 +42,31 @@ namespace RSTGameTranslation
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern IntPtr GetModuleHandle(string lpModuleName);
-        
+
+        // Message loop for the dedicated hook thread
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MSG
+        {
+            public IntPtr hwnd;
+            public uint message;
+            public IntPtr wParam;
+            public IntPtr lParam;
+            public uint time;
+            public int ptX;
+            public int ptY;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        private const uint WM_QUIT = 0x0012;
+
         // For getting key state
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
@@ -104,6 +128,13 @@ namespace RSTGameTranslation
 
         private static LowLevelKeyboardProc _proc = HookCallback;
         private static IntPtr _hookID = IntPtr.Zero;
+
+        // The low-level hook lives on its own thread with its own message loop. Windows delivers every
+        // key press system-wide only after the hook thread has run the callback, so the hook must not
+        // share the UI thread: whenever that thread is busy (capture, OCR, layout) typing would lag in
+        // every application.
+        private static Thread? _hookThread;
+        private static uint _hookThreadId;
 
         // Window that owns the RegisterHotKey registrations
         private static IntPtr _mainWindowHandle = IntPtr.Zero;
@@ -334,26 +365,10 @@ namespace RSTGameTranslation
             // Parse all hotkeys from config
             RefreshHotkeys();
             
-            // Set up low-level keyboard hook
-            if (_hookID == IntPtr.Zero) // Only set if not already set
+            // Set up low-level keyboard hook on its own thread (only if not already running)
+            if (_hookThread == null)
             {
-                using (Process curProcess = Process.GetCurrentProcess())
-                using (ProcessModule curModule = curProcess.MainModule!)
-                {
-                    if (curModule != null)
-                    {
-                        _hookID = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
-                        if (_hookID == IntPtr.Zero)
-                        {
-                            int errorCode = Marshal.GetLastWin32Error();
-                            Console.WriteLine($"Failed to set global keyboard hook. Error code: {errorCode}");
-                        }
-                        else
-                        {
-                            Console.WriteLine("Global keyboard hook initialized successfully");
-                        }
-                    }
-                }
+                StartHookThread();
             }
 
             // Without the hook, fall back to polling key states. When the hook is active polling is not
@@ -365,6 +380,90 @@ namespace RSTGameTranslation
             }
         }
         
+        // Install the hook on a dedicated thread and pump its messages there. Blocks until the hook is
+        // installed (or failed) so the caller knows whether the polling fallback is needed.
+        private static void StartHookThread()
+        {
+            using var installed = new ManualResetEventSlim(false);
+
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    _hookThreadId = GetCurrentThreadId();
+
+                    using (Process curProcess = Process.GetCurrentProcess())
+                    using (ProcessModule? curModule = curProcess.MainModule)
+                    {
+                        if (curModule != null)
+                        {
+                            _hookID = SetWindowsHookEx(WH_KEYBOARD_LL, _proc, GetModuleHandle(curModule.ModuleName), 0);
+                            if (_hookID == IntPtr.Zero)
+                            {
+                                int errorCode = Marshal.GetLastWin32Error();
+                                Console.WriteLine($"Failed to set global keyboard hook. Error code: {errorCode}");
+                            }
+                            else
+                            {
+                                Console.WriteLine("Global keyboard hook initialized successfully (dedicated thread)");
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error installing keyboard hook: {ex.Message}");
+                }
+                finally
+                {
+                    installed.Set();
+                }
+
+                if (_hookID == IntPtr.Zero)
+                    return;
+
+                // Pump messages until CleanupGlobalHook posts WM_QUIT; the hook callback runs from here
+                while (GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                }
+
+                UnhookWindowsHookEx(_hookID);
+                _hookID = IntPtr.Zero;
+                Console.WriteLine("Global keyboard hook removed");
+            })
+            {
+                IsBackground = true,
+                Name = "KeyboardHookThread",
+                Priority = ThreadPriority.AboveNormal,
+            };
+
+            _hookThread = thread;
+            thread.Start();
+            installed.Wait();
+
+            if (_hookID == IntPtr.Zero)
+            {
+                _hookThread = null;
+                _hookThreadId = 0;
+            }
+        }
+
+        private static void StopHookThread()
+        {
+            Thread? thread = _hookThread;
+            if (thread == null)
+                return;
+
+            PostThreadMessage(_hookThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            if (!thread.Join(1000))
+            {
+                Console.WriteLine("Keyboard hook thread did not exit in time");
+            }
+
+            _hookThread = null;
+            _hookThreadId = 0;
+        }
+
         // Set the main window handle for hotkey registration
         public static void SetMainWindowHandle(IntPtr mainWindowHandle)
         {
@@ -598,13 +697,8 @@ namespace RSTGameTranslation
                 UnregisterAllHotkeys();
             }
             
-            // Remove low-level keyboard hook
-            if (_hookID != IntPtr.Zero)
-            {
-                UnhookWindowsHookEx(_hookID);
-                _hookID = IntPtr.Zero;
-                Console.WriteLine("Global keyboard hook removed");
-            }
+            // Remove low-level keyboard hook (the hook thread unhooks itself on WM_QUIT)
+            StopHookThread();
         }
         
         // Direct key state check for more reliable detection

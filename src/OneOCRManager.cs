@@ -127,6 +127,8 @@ namespace RSTGameTranslation
         }
 
 
+        private static readonly object _ocrLock = new object();
+
         public ValueTask InitializeAsync()
         {
             if (_initialized)
@@ -467,8 +469,13 @@ namespace RSTGameTranslation
                             data_ptr = dataPtr
                         };
 
-                        // Execute OCR processing
-                        Line[]? result = RunOcr(formattedImage);
+                        // Execute OCR processing. OCR runs on background threads now; the native
+                        // pipeline is shared, so only one frame may go through it at a time.
+                        Line[]? result;
+                        lock (_ocrLock)
+                        {
+                            result = RunOcr(formattedImage);
+                        }
                         imgRgba.UnlockBits(bitmapData);
                         return result != null ? result.ToList() : new List<Line>();
                     }
