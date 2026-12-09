@@ -212,20 +212,19 @@ jobs:
           Write-Host "=== Release folder contents ==="
           Get-ChildItem -Path $releaseDir -Recurse | Select-Object FullName
 
-      - name: Create Release Zip
-        id: zip
+      - name: Get Version
+        id: version
         shell: powershell
         run: |
           $version = (Get-Content "MakeReleaseZip.bat" | Select-String "SET APP_VERSION=([0-9.]+)").Matches[0].Groups[1].Value
-          $zipName = "RSTGameTranslation_v$version.zip"
-          Compress-Archive -Path "RSTGameTranslation" -DestinationPath $zipName -CompressionLevel Optimal
-          Write-Host "Created $zipName"
-          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "value=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      # Upload the zip as-is; compression-level 0 avoids re-compressing it
+      # Upload the release folder directly. GitHub wraps the artifact in a
+      # single zip named after the artifact, so no Compress-Archive step is
+      # needed (zipping first would result in a zip inside a zip).
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RSTGameTranslation
-          path: ${{ steps.zip.outputs.zip_name }}
+          name: RSTGameTranslation_v${{ steps.version.outputs.value }}
+          path: RSTGameTranslation
           compression-level: 0
