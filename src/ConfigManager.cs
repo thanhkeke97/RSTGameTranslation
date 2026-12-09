@@ -164,6 +164,7 @@ namespace RSTGameTranslation
         public const string CHATBOX_LINES_OF_HISTORY = "chatbox_lines_of_history";
         public const string CHATBOX_OPACITY = "chatbox_opacity";
         public const string CHATBOX_MIN_TEXT_SIZE = "chatbox_min_text_size";
+        public const string CHATBOX_TEXT_ALIGNMENT = "chatbox_text_alignment";
         public const string CHATBOX_RECREATE_ON_SHOW = "chatbox_recreate_on_show";
         public const string CHATBOX_POSITION_LEFT = "chatbox_position_left";
         public const string CHATBOX_POSITION_TOP = "chatbox_position_top";
@@ -577,6 +578,7 @@ namespace RSTGameTranslation
             _configValues[CHATBOX_BACKGROUND_OPACITY] = (0.35).ToString(CultureInfo.InvariantCulture);
             _configValues[CHATBOX_WINDOW_OPACITY] = "1";
             _configValues[CHATBOX_MIN_TEXT_SIZE] = "2";
+            _configValues[CHATBOX_TEXT_ALIGNMENT] = "Left";
             _configValues[TRANSLATION_SERVICE] = "Google Translate";
             _configValues[OLLAMA_URL] = "http://localhost";
             _configValues[OLLAMA_PORT] = (11434).ToString(CultureInfo.InvariantCulture);
@@ -2223,6 +2225,17 @@ namespace RSTGameTranslation
                 return minSize;
             }
             return 2; // Default min size
+        }
+
+        // Get ChatBox text alignment (Left, Center, Right, Justify)
+        public System.Windows.TextAlignment GetChatBoxTextAlignment()
+        {
+            string value = GetValue(CHATBOX_TEXT_ALIGNMENT, "Left");
+            if (System.Enum.TryParse(value, out System.Windows.TextAlignment alignment))
+            {
+                return alignment;
+            }
+            return System.Windows.TextAlignment.Left;
         }
 
         // Set min ChatBox text size

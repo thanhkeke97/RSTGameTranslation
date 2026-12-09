@@ -23,6 +23,7 @@ namespace RSTGameTranslation
         private double _originalWindowOpacity;
         private string _originalFontFamily = "Segoe UI";  // Initialize with default value
         private double _originalFontSize;
+        private TextAlignment _originalTextAlignment = TextAlignment.Left;
         private bool _autoClearChatboxHistory = false;
         private int _originalAutoClearChatTimeout = 30;
         private bool _originalRecreateChatbox = false;
@@ -36,6 +37,7 @@ namespace RSTGameTranslation
         private double _currentWindowOpacity;
         private string _currentFontFamily = "Segoe UI";  // Initialize with default value
         private double _currentFontSize;
+        private TextAlignment _currentTextAlignment = TextAlignment.Left;
         private bool _currentAutoClearChatboxHistory = false;
         private int _currentAutoClearChatTimeout = 30;
         private bool _currentRecreateChatbox = false;
@@ -49,6 +51,7 @@ namespace RSTGameTranslation
         private readonly double DEFAULT_WINDOW_OPACITY = 1.0;  // 100% window opacity
         private readonly string DEFAULT_FONT_FAMILY = "Segoe UI";
         private readonly double DEFAULT_FONT_SIZE = 14;
+        private readonly TextAlignment DEFAULT_TEXT_ALIGNMENT = TextAlignment.Left;
         private readonly Color DEFAULT_ORIGINAL_TEXT_COLOR = Colors.LightGoldenrodYellow;
         private readonly Color DEFAULT_TRANSLATED_TEXT_COLOR = Colors.White;
         private readonly Color DEFAULT_TEXT_OUTLINE_COLOR = Colors.Black;
@@ -62,6 +65,9 @@ namespace RSTGameTranslation
             
             // Load system font families
             LoadFontFamilies();
+
+            // Load text alignment options
+            LoadTextAlignments();
             
             // Load current settings from config
             LoadCurrentSettings();
@@ -87,6 +93,19 @@ namespace RSTGameTranslation
             }
         }
 
+        private void LoadTextAlignments()
+        {
+            var options = new[]
+            {
+                new AlignmentOption { Value = TextAlignment.Left, Label = LocalizationManager.Instance.Strings["ChatBoxOptions_Align_Left"] },
+                new AlignmentOption { Value = TextAlignment.Center, Label = LocalizationManager.Instance.Strings["ChatBoxOptions_Align_Center"] },
+                new AlignmentOption { Value = TextAlignment.Right, Label = LocalizationManager.Instance.Strings["ChatBoxOptions_Align_Right"] },
+                new AlignmentOption { Value = TextAlignment.Justify, Label = LocalizationManager.Instance.Strings["ChatBoxOptions_Align_Justify"] },
+            };
+            textAlignmentComboBox.ItemsSource = options;
+            textAlignmentComboBox.DisplayMemberPath = "Label";
+        }
+
         private void LoadCurrentSettings()
         {
             try
@@ -97,6 +116,7 @@ namespace RSTGameTranslation
                 _originalWindowOpacity = ConfigManager.Instance.GetChatBoxWindowOpacity();
                 _originalFontFamily = ConfigManager.Instance.GetChatBoxFontFamily();
                 _originalFontSize = ConfigManager.Instance.GetChatBoxFontSize();
+                _originalTextAlignment = ConfigManager.Instance.GetChatBoxTextAlignment();
                 _originalTextColor = ConfigManager.Instance.GetOriginalTextColor();
                 _translatedTextColor = ConfigManager.Instance.GetTranslatedTextColor();
                 _textOutlineColor = ConfigManager.Instance.GetTextOutlineColor();
@@ -114,6 +134,7 @@ namespace RSTGameTranslation
                 _currentWindowOpacity = _originalWindowOpacity;
                 _currentFontFamily = _originalFontFamily;
                 _currentFontSize = _originalFontSize;
+                _currentTextAlignment = _originalTextAlignment;
                 _currentOriginalTextColor = _originalTextColor;
                 _currentTranslatedTextColor = _translatedTextColor;
                 _currentTextOutlineColor = _textOutlineColor;
@@ -154,6 +175,14 @@ namespace RSTGameTranslation
                 // Update font size
                 fontSizeSlider.Value = _currentFontSize;
                 fontSizeText.Text = _currentFontSize.ToString(CultureInfo.InvariantCulture);
+
+                // Update text alignment
+                var alignmentOption = textAlignmentComboBox.Items.Cast<AlignmentOption>()
+                    .FirstOrDefault(a => a.Value == _currentTextAlignment);
+                if (alignmentOption != null)
+                {
+                    textAlignmentComboBox.SelectedItem = alignmentOption;
+                }
                 
                 // Update original text color
                 originalTextColorButton.Background = new SolidColorBrush(_currentOriginalTextColor);
@@ -273,6 +302,20 @@ namespace RSTGameTranslation
             }
         }
 
+        private void TextAlignmentComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (textAlignmentComboBox.SelectedItem is AlignmentOption selectedOption)
+            {
+                _currentTextAlignment = selectedOption.Value;
+            }
+        }
+
+        private class AlignmentOption
+        {
+            public TextAlignment Value { get; set; }
+            public string Label { get; set; } = string.Empty;
+        }
+
         private void OriginalTextColorButton_Click(object sender, RoutedEventArgs e)
         {
             // Create color dialog
@@ -368,6 +411,7 @@ namespace RSTGameTranslation
                 ConfigManager.Instance.SetValue(ConfigManager.CHATBOX_WINDOW_OPACITY, _currentWindowOpacity.ToString(CultureInfo.InvariantCulture));
                 ConfigManager.Instance.SetValue(ConfigManager.CHATBOX_FONT_FAMILY, _currentFontFamily);
                 ConfigManager.Instance.SetValue(ConfigManager.CHATBOX_FONT_SIZE, _currentFontSize.ToString(CultureInfo.InvariantCulture));
+                ConfigManager.Instance.SetValue(ConfigManager.CHATBOX_TEXT_ALIGNMENT, _currentTextAlignment.ToString());
                 ConfigManager.Instance.SetValue(ConfigManager.AUTO_CLEAR_CHAT_HISTORY, _currentAutoClearChatboxHistory.ToString());
                 ConfigManager.Instance.SetAutoClearChatTimeout(_currentAutoClearChatTimeout);
                 ConfigManager.Instance.SetChatboxRecreateOnShow(_currentRecreateChatbox);
@@ -412,6 +456,7 @@ namespace RSTGameTranslation
                 _currentWindowOpacity = DEFAULT_WINDOW_OPACITY;
                 _currentFontFamily = DEFAULT_FONT_FAMILY;
                 _currentFontSize = DEFAULT_FONT_SIZE;
+                _currentTextAlignment = DEFAULT_TEXT_ALIGNMENT;
                 _currentOriginalTextColor = DEFAULT_ORIGINAL_TEXT_COLOR;
                 _currentTranslatedTextColor = DEFAULT_TRANSLATED_TEXT_COLOR;
                 _currentTextOutlineColor = DEFAULT_TEXT_OUTLINE_COLOR;

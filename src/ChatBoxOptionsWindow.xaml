@@ -135,6 +135,13 @@
                         </DockPanel>
 
                         <DockPanel Margin="0,5">
+                            <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[ChatBoxOptions_Lbl_TextAlignment]}" VerticalAlignment="Center" Width="120" />
+                            <ComboBox x:Name="textAlignmentComboBox"
+                                      Width="200"
+                                      SelectionChanged="TextAlignmentComboBox_SelectionChanged"/>
+                        </DockPanel>
+
+                        <DockPanel Margin="0,5">
                             <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[ChatBoxOptions_Lbl_AutoClear]}" VerticalAlignment="Center" Width="120" />
                             <CheckBox x:Name="autoClearChatboxHistoryCheckBox" Grid.Row="3" Grid.Column="1"
                                          Margin="0,5" ToolTip="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[ChatBoxOptions_Tip_AutoClear]}"

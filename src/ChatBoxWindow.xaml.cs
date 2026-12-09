@@ -1673,6 +1673,7 @@ namespace RSTGameTranslation
                     para.Margin = new Thickness(5, 10, 5, 10); // Add vertical spacing
                     para.TextIndent = 0;
                     para.LineHeight = Double.NaN; // Use default line height
+                    para.TextAlignment = ConfigManager.Instance.GetChatBoxTextAlignment();
 
                     // Add original text based on display mode
                     if ((_displayMode == 0 || _displayMode == 2) && !string.IsNullOrEmpty(entry.OriginalText))

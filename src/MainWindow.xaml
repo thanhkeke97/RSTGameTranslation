@@ -673,9 +673,10 @@
                     </Grid>
                 </Border>
                 <!-- ========== TOOLBAR ========== -->
-                <!-- Groups follow the order of use: (1) capture area, (2) languages, (3) where results show,
-                     then the one primary action (Start) and the system windows. Buttons with a state use
-                     ToolbarToggleButton; code sets local:ToolbarButton.State instead of a color. -->
+                <!-- Groups follow the order of use: (1) capture area, (2) languages, (3) translation service,
+                     (4) where results show, then the one primary action (Start) and the system windows.
+                     Buttons with a state use ToolbarToggleButton; code sets local:ToolbarButton.State
+                     instead of a color. -->
                 <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                     <!-- Groups wrap like a WrapPanel, and each row is stretched to the full width.
@@ -848,7 +849,7 @@
                             </Grid>
                         </Border>
 
-                        <!-- GROUP 3: Where the results show -->
+                        <!-- GROUP 3: Translation Service (quick switch; also editable in Settings) -->
                         <Border Style="{StaticResource ToolGroupStyle}">
                             <Grid>
                                 <Grid.RowDefinitions>
@@ -858,6 +859,45 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                     <Border Style="{StaticResource ToolStepBadge}">
                                         <TextBlock Text="3" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Grp_TranslationServiceQuick]}"
+                                               Style="{StaticResource ToolGroupHeader}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <ComboBox x:Name="translationServiceQuickComboBox"
+                                              Width="170" Height="32"
+                                              VerticalContentAlignment="Center"
+                                              FontSize="12"
+                                              Style="{StaticResource ThemedComboBox}"
+                                              SelectionChanged="TranslationServiceQuickComboBox_SelectionChanged"
+                                              ToolTip="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Tip_TranslationServiceQuickPick]}"
+                                              WindowChrome.IsHitTestVisibleInChrome="True">
+                                        <ComboBoxItem Content="Gemini"/>
+                                        <ComboBoxItem Content="Groq"/>
+                                        <ComboBoxItem Content="Ollama"/>
+                                        <ComboBoxItem Content="ChatGPT"/>
+                                        <ComboBoxItem Content="Mistral"/>
+                                        <ComboBoxItem Content="Google Translate"/>
+                                        <ComboBoxItem Content="Yandex"/>
+                                        <ComboBoxItem Content="LM Studio"/>
+                                        <ComboBoxItem Content="Microsoft"/>
+                                        <ComboBoxItem Content="Custom API"/>
+                                        <ComboBoxItem Content="Firefox Translations"/>
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- GROUP 4: Where the results show -->
+                        <Border Style="{StaticResource ToolGroupStyle}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Border Style="{StaticResource ToolStepBadge}">
+                                        <TextBlock Text="4" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                     <TextBlock Text="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Grp_DisplayResults]}"
                                                Style="{StaticResource ToolGroupHeader}"/>

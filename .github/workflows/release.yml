@@ -34,8 +34,11 @@ jobs:
       - name: Run Update Version Script
         run: node update-version.js
 
+      # PublishSingleFile intentionally NOT set: single-file bundles the
+      # Microsoft.ML.OnnxRuntime wrapper into rst.exe and breaks native loader
+      # paths (crash on first launch with tts_service=Supertonic).
       - name: Publish .NET App
-        run: dotnet publish RST.csproj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true
+        run: dotnet publish RST.csproj -c Release -r win-x64 --self-contained true
 
       - name: Collect exe for signing
         shell: powershell
@@ -131,8 +134,9 @@ jobs:
       - name: Run Update Version Script
         run: node update-version.js
 
+      # Must match the build job: no PublishSingleFile (see comment there).
       - name: Publish .NET App
-        run: dotnet publish RST.csproj -c Release -r win-x64 -p:PublishSingleFile=true --self-contained true
+        run: dotnet publish RST.csproj -c Release -r win-x64 --self-contained true
 
       - name: Download signed exe
         uses: actions/download-artifact@v4
@@ -148,6 +152,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $releaseDir
           $dirs = @(
               "AudioModel",
+              "Supertonic",
               "Languages"
           )
           foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path "$releaseDir\$d" }
@@ -178,11 +183,24 @@ jobs:
               Copy-Item "app\OneOcr\*" -Destination $releaseDir -ErrorAction SilentlyContinue
           }
 
-          # Audio Model - Download from URL
-          $modelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true"
+          # Keep the published ONNX Runtime next to rst.exe (oneocr.dll needs it)
+          # and drop import libraries, matching MakeReleaseZip.bat
+          foreach ($dll in @("onnxruntime.dll", "onnxruntime_providers_shared.dll")) {
+              $src = "app\win-x64\publish\$dll"
+              if (Test-Path $src) { Copy-Item $src -Destination $releaseDir -Force }
+          }
+          Get-ChildItem -Path $releaseDir -Filter "onnxruntime*.lib" | Remove-Item -Force -ErrorAction SilentlyContinue
+
+          # Audio Model - prefer repo copy, fall back to HuggingFace download
           $modelDest = "$releaseDir\AudioModel\ggml-tiny.bin"
-          Write-Host "Downloading Audio Model from HuggingFace..."
-          Invoke-WebRequest -Uri $modelUrl -OutFile $modelDest
+          if (Test-Path "app\AudioModel\ggml-tiny.bin") {
+              Copy-Item "app\AudioModel\ggml-tiny.bin" -Destination $modelDest
+              Write-Host "Copied ggml-tiny.bin from app\AudioModel"
+          } else {
+              $modelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true"
+              Write-Host "Downloading Audio Model from HuggingFace..."
+              Invoke-WebRequest -Uri $modelUrl -OutFile $modelDest
+          }
 
           # Languages
           if (Test-Path "app\Languages") {
@@ -194,9 +212,29 @@ jobs:
           Write-Host "=== Release folder contents ==="
           Get-ChildItem -Path $releaseDir -Recurse | Select-Object FullName
 
+      - name: Create Release Zip
+        id: zip
+        shell: powershell
+        run: |
+          $version = (Get-Content "MakeReleaseZip.bat" | Select-String "SET APP_VERSION=([0-9.]+)").Matches[0].Groups[1].Value
+          $zipName = "RSTGameTranslation_v$version.zip"
+          Compress-Archive -Path "RSTGameTranslation" -DestinationPath $zipName -CompressionLevel Optimal
+          Write-Host "Created $zipName"
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: RSTGameTranslation
-          path: RSTGameTranslation/*
-          compression-level: 9
+          path: ${{ steps.zip.outputs.zip_name }}
+          compression-level: 0
+
+      - name: Create GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zipName = "${{ steps.zip.outputs.zip_name }}"
+          $version = $zipName -replace 'RSTGameTranslation_v(.+)\.zip', '$1'
+          $tag = "v$version"
+          gh release create $tag $zipName --title "RST $tag" --generate-notes --latest

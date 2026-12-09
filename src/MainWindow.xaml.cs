@@ -1738,6 +1738,17 @@ namespace RSTGameTranslation
             multiAreaCheckBox.IsChecked = ConfigManager.Instance.IsMultiSelectionAreaEnabled();
             UpdateThemeToggleButtonUI();
 
+            // Translation service quick picker on the toolbar; match the saved service case-insensitively
+            string currentTranslationService = ConfigManager.Instance.GetCurrentTranslationService();
+            foreach (ComboBoxItem item in translationServiceQuickComboBox.Items)
+            {
+                if (string.Equals(item.Content.ToString(), currentTranslationService, StringComparison.OrdinalIgnoreCase))
+                {
+                    translationServiceQuickComboBox.SelectedItem = item;
+                    break;
+                }
+            }
+
             // Initialization is complete, now we can save settings changes
             _isInitializing = false;
             Console.WriteLine("MainWindow initialization complete. Settings changes will now be saved.");
@@ -2053,6 +2064,8 @@ namespace RSTGameTranslation
                 ShowFastNotification(LocalizationManager.Instance.Strings["NotificationTitle_TranslationStopped"], LocalizationManager.Instance.Strings["NotificationMessage_TranslationStopped_Details"]);
                 StartStatusEllipse.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
                 StartStatusText.Text = LocalizationManager.Instance.Strings["Btn_Off"];
+                // The translation service can be switched again once translation is stopped
+                translationServiceQuickComboBox.IsEnabled = true;
             }
             else
             {
@@ -2072,6 +2085,8 @@ namespace RSTGameTranslation
                     ShowFastNotification(LocalizationManager.Instance.Strings["NotificationTitle_TranslationStarted"], LocalizationManager.Instance.Strings["NotificationMessage_TranslationStarted_Details"]);
                     StartStatusEllipse.Fill = new SolidColorBrush(Color.FromRgb(20, 180, 20)); // Green
                     StartStatusText.Text = LocalizationManager.Instance.Strings["Btn_On"];
+                    // Lock the translation service while translation is running
+                    translationServiceQuickComboBox.IsEnabled = false;
 
                     CoachMarkTour.Current?.OnTranslationStarted();
                     OnboardingTips.OnTranslationStarted(hasSelectedTranslationArea);
@@ -2747,6 +2762,32 @@ namespace RSTGameTranslation
         private void SwapLanguagesButton_Click(object sender, RoutedEventArgs e)
         {
             SwapLanguages();
+        }
+
+        // Translation service quick picker on the toolbar (mirrors the Settings window combo)
+        private void TranslationServiceQuickComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Skip saving during initialization
+            if (_isInitializing)
+            {
+                return;
+            }
+
+            if (sender is System.Windows.Controls.ComboBox comboBox && comboBox.SelectedItem is ComboBoxItem selectedItem)
+            {
+                string selectedService = selectedItem.Content.ToString() ?? "Gemini";
+                Console.WriteLine($"MainWindow translation service changed to: {selectedService}");
+
+                // Save to config
+                ConfigManager.Instance.SetTranslationService(selectedService);
+
+                // Keep the Settings window combo in sync if it is open
+                SettingsWindow.SyncTranslationServiceSelection();
+
+                // Reset the hash and clear text objects to force a retranslation with the new service
+                Logic.Instance.ResetHash();
+                Logic.Instance.ClearAllTextObjects();
+            }
         }
 
         // Find the item for a language code; codes saved by older versions (ch_sim, bg-BG, he, ...) match their current code

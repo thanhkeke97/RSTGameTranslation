@@ -2011,6 +2011,31 @@ namespace RSTGameTranslation
             window.targetLanguageComboBox.SelectionChanged += window.TargetLanguageComboBox_SelectionChanged;
         }
 
+        // Mirror a translation service change made elsewhere (MainWindow toolbar) without re-running the change handlers
+        public static void SyncTranslationServiceSelection()
+        {
+            var window = _instance;
+            if (window == null || !IsWindowValid(window))
+                return;
+
+            string currentService = ConfigManager.Instance.GetCurrentTranslationService();
+
+            window.translationServiceComboBox.SelectionChanged -= window.TranslationServiceComboBox_SelectionChanged;
+            foreach (ComboBoxItem item in window.translationServiceComboBox.Items)
+            {
+                if (string.Equals(item.Content.ToString(), currentService, StringComparison.OrdinalIgnoreCase))
+                {
+                    window.translationServiceComboBox.SelectedItem = item;
+                    break;
+                }
+            }
+            window.translationServiceComboBox.SelectionChanged += window.TranslationServiceComboBox_SelectionChanged;
+
+            // Keep service-specific settings and prompt in sync
+            window.UpdateServiceSpecificSettings(currentService);
+            window.LoadCurrentServicePrompt();
+        }
+
         // Block detection settings
         private void BlockDetectionPowerTextBox_LostFocus(object sender, RoutedEventArgs e)
         {
