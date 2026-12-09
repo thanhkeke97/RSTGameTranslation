@@ -228,13 +228,3 @@ jobs:
           name: RSTGameTranslation
           path: ${{ steps.zip.outputs.zip_name }}
           compression-level: 0
-
-      - name: Create GitHub Release
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $zipName = "${{ steps.zip.outputs.zip_name }}"
-          $version = $zipName -replace 'RSTGameTranslation_v(.+)\.zip', '$1'
-          $tag = "v$version"
-          gh release create $tag $zipName --title "RST $tag" --generate-notes --latest
