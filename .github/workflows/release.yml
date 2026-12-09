@@ -222,6 +222,7 @@ jobs:
           Write-Host "Created $zipName"
           "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+      # Upload the zip as-is; compression-level 0 avoids re-compressing it
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
