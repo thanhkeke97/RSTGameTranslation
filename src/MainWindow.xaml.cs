@@ -2790,6 +2790,51 @@ namespace RSTGameTranslation
             }
         }
 
+        // Mirror the current translation service from config into the toolbar quick picker
+        // (used when the change originates from the Settings window)
+        public static void SyncTranslationServiceQuickSelection()
+        {
+            if (Instance == null)
+                return;
+
+            var comboBox = Instance.translationServiceQuickComboBox;
+            if (comboBox == null)
+                return;
+
+            string currentService = ConfigManager.Instance.GetCurrentTranslationService();
+            foreach (ComboBoxItem item in comboBox.Items)
+            {
+                if (string.Equals(item.Content.ToString(), currentService, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!ReferenceEquals(comboBox.SelectedItem, item))
+                    {
+                        comboBox.SelectionChanged -= Instance.TranslationServiceQuickComboBox_SelectionChanged;
+                        comboBox.SelectedItem = item;
+                        comboBox.SelectionChanged += Instance.TranslationServiceQuickComboBox_SelectionChanged;
+
+                        // The toolbar handler is detached while syncing, so trigger the retranslation here
+                        Logic.Instance.ResetHash();
+                        Logic.Instance.ClearAllTextObjects();
+                    }
+                    break;
+                }
+            }
+        }
+
+        // Find the toolbar combo item matching a translation service name (case-insensitive)
+        public static ComboBoxItem? FindTranslationServiceItem(System.Windows.Controls.ComboBox comboBox, string? service)
+        {
+            if (comboBox == null || string.IsNullOrEmpty(service))
+                return null;
+
+            foreach (ComboBoxItem item in comboBox.Items)
+            {
+                if (string.Equals(item.Content?.ToString(), service, StringComparison.OrdinalIgnoreCase))
+                    return item;
+            }
+            return null;
+        }
+
         // Find the item for a language code; codes saved by older versions (ch_sim, bg-BG, he, ...) match their current code
         public static ComboBoxItem? FindLanguageItem(System.Windows.Controls.ComboBox comboBox, string? code)
         {

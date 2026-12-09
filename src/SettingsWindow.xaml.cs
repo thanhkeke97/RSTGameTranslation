@@ -2118,21 +2118,25 @@ namespace RSTGameTranslation
                     // Save the selected service to config
                     ConfigManager.Instance.SetTranslationService(selectedService);
 
+                    // Keep the MainWindow toolbar quick picker in sync
+                    MainWindow.SyncTranslationServiceQuickSelection();
+
                     // Update service-specific settings visibility
                     UpdateServiceSpecificSettings(selectedService);
 
                     // Load the prompt for the selected service
                     LoadCurrentServicePrompt();
 
-                    // Only trigger retranslation if not initializing (i.e., user changed it manually)
-                    if (!_isInitializing)
+                    // Retranslation is handled by MainWindow.SyncTranslationServiceQuickSelection()
+                    // when the toolbar selection actually changes; if the toolbar already
+                    // matched the new service, trigger it here.
+                    if (MainWindow.Instance != null
+                        && MainWindow.Instance.translationServiceQuickComboBox != null
+                        && ReferenceEquals(
+                            MainWindow.Instance.translationServiceQuickComboBox.SelectedItem,
+                            MainWindow.FindTranslationServiceItem(MainWindow.Instance.translationServiceQuickComboBox, selectedService)))
                     {
-                        Console.WriteLine("Translation service changed. Triggering retranslation...");
-
-                        // Reset the hash to force a retranslation
                         Logic.Instance.ResetHash();
-
-                        // Clear any existing text objects to refresh the display
                         Logic.Instance.ClearAllTextObjects();
                     }
                 }
