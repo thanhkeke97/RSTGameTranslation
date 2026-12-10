@@ -2487,6 +2487,7 @@ namespace RSTGameTranslation
                 SaveCustomApiKeysButton.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
                 customApiUrlLabel.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
                 customApiUrlTextBox.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
+                customApiEndpointHint.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
                 customApiModelLabel.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
                 customApiModelGrid.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;
                 customApiNoteTextBlock.Visibility = isCustomApiSelected ? Visibility.Visible : Visibility.Collapsed;

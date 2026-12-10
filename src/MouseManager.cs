@@ -128,22 +128,31 @@ namespace RSTGameTranslation
             }
         }
         
-        // Callback for low-level mouse events
+        // Callback for low-level mouse events.
+        // Runs on the thread that triggered it: keep it minimal and never block, otherwise
+        // every click in every window stalls until this returns.
         private IntPtr MouseHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0 && _forceMouseCursorToAlwaysBeVisibleSystemWide)
+            try
             {
-                // Load the default arrow cursor
-                IntPtr arrowCursor = LoadCursor(IntPtr.Zero, 32512); // IDC_ARROW = 32512
-                
-                // Set the cursor to the arrow
-                SetCursor(arrowCursor);
-                
-                // Make sure it's visible
-                ShowCursor(true);
+                if (nCode >= 0 && _forceMouseCursorToAlwaysBeVisibleSystemWide)
+                {
+                    // Load the default arrow cursor
+                    IntPtr arrowCursor = LoadCursor(IntPtr.Zero, 32512); // IDC_ARROW = 32512
+
+                    // Set the cursor to the arrow
+                    SetCursor(arrowCursor);
+
+                    // Make sure it's visible
+                    ShowCursor(true);
+                }
             }
-            
-            // Call the next hook in the chain
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error in mouse hook callback: {ex.Message}");
+            }
+
+            // Always call the next hook so clicks/keys are never swallowed
             return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
         }
         

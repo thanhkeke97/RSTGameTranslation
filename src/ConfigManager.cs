@@ -243,8 +243,8 @@ namespace RSTGameTranslation
         public const string TRANSLATION_CACHE_ENABLED = "translation_cache_enabled";
         public const string TRANSLATION_PREFETCH = "translation_prefetch";
 
-        // Default prompts
-        public const string defaultGeminiPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
+        // Default prompt shared by every LLM service (they were all identical)
+        public const string defaultLlmPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
                     "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
                     "Input fields:\n" +
                     "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
@@ -263,118 +263,14 @@ namespace RSTGameTranslation
                     "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
                     "Here is the input JSON:";
 
-        public const string defaultMistralPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
+        public const string defaultGeminiPrompt = defaultLlmPrompt;
+        public const string defaultMistralPrompt = defaultLlmPrompt;
+        public const string defaultChatGptPrompt = defaultLlmPrompt;
 
-        public const string defaultChatGptPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
-
-        public const string defaultOllamaPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
-
-        public const string defaultLMStudioPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
-
-        public const string defaultGroqPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
-        public const string defaultCustomApiPrompt = "You are an expert video game localizer. Translate the source_language text in the JSON below into target_language.\n" +
-                    "The text comes from OCR of a game screenshot and may contain errors (merged or split words, wrong characters, stray symbols).\n\n" +
-                    "Input fields:\n" +
-                    "- `text_blocks`: the text to translate. Each block has an `id` and a `text`.\n" +
-                    "- `previous_context`: earlier lines from the same game. Reference only.\n" +
-                    "- `game_info`: description of the game. Reference only.\n\n" +
-                    "Steps:\n" +
-                    "1. Silently fix obvious OCR errors, using `previous_context` and `game_info` to infer meaning, names and terminology.\n" +
-                    "2. Translate into natural target_language that fits the game's tone. Match formality and pronouns to the speakers' relationship. Keep names and terms consistent with `previous_context`. Leave numbers, button prompts (A, LB, etc.) and stat labels (HP, MP) unchanged unless a standard translation exists.\n\n" +
-                    "Separator rule (most important):\n" +
-                    "- A `text` may contain the separator ##|||##, which splits independent pieces of on-screen text.\n" +
-                    "- Output exactly the same number of ##|||## separators, in the same order. Translate each piece on its own. Never move, merge, split or drop pieces across separators. If a piece is unreadable, output it unchanged.\n\n" +
-                    "Output:\n" +
-                    "- Return only a JSON object, with no markdown fences and no commentary:\n" +
-                    "{\"text_blocks\":[{\"id\":\"<same id>\",\"text\":\"<translation>\"}]}\n" +
-                    "- One output block per input block, with the same `id`s. Do not include `previous_context`, `game_info` or the original text.\n" +
-                    "- If a piece is a list of menu options or dialogue choices, put each option on its own line using \\n.\n\n" +
-                    "Here is the input JSON:";
+        public const string defaultOllamaPrompt = defaultLlmPrompt;
+        public const string defaultLMStudioPrompt = defaultLlmPrompt;
+        public const string defaultGroqPrompt = defaultLlmPrompt;
+        public const string defaultCustomApiPrompt = defaultLlmPrompt;
 
         // Singleton instance
         public static ConfigManager Instance
@@ -1711,12 +1607,13 @@ namespace RSTGameTranslation
                 }
 
                 // Return default prompt if file doesn't exist or prompt not found
-                return "You are a translator. Translate the text I'll provide into English. Keep it simple and conversational.";
+                return GetDefaultServicePrompt(service);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error reading service prompt: {ex.Message}");
-                return "Error loading prompt";
+                // Never send an error string to the API as a prompt; fall back to the default
+                return GetDefaultServicePrompt(service);
             }
         }
 

@@ -2253,9 +2253,8 @@ namespace RSTGameTranslation
                 // Get game info if available
                 string gameInfo = ConfigManager.Instance.GetGameInfo();
 
-                // Get the prompt template
-                string prompt = GetLlmPrompt();
-                prompt = prompt.Replace("source_language", MapLanguageCode(GetSourceLanguage())).Replace("target_language", MapLanguageCode(GetTargetLanguage()));
+                // Get the prompt template with language placeholders resolved
+                string prompt = GetLlmPromptWithLanguages();
 
                 _translationStopwatch.Restart();
 
@@ -2539,9 +2538,7 @@ namespace RSTGameTranslation
                 string service = ConfigManager.Instance.GetCurrentTranslationService();
                 string model = ConfigManager.Instance.GetCurrentTranslationModel();
                 string gameInfo = ConfigManager.Instance.GetGameInfo();
-                string prompt = GetLlmPrompt()
-                    .Replace("source_language", MapLanguageCode(GetSourceLanguage()))
-                    .Replace("target_language", MapLanguageCode(GetTargetLanguage()));
+                string prompt = GetLlmPromptWithLanguages();
                 string cacheContext = BuildTranslationCacheContext(service, model, prompt, gameInfo);
                 TranslationCache.Instance.UseContext(cacheContext);
 
@@ -2756,6 +2753,17 @@ namespace RSTGameTranslation
             return ConfigManager.Instance.GetLlmPrompt();
         }
 
+        /// <summary>
+        /// Gets the configured LLM prompt with source_language/target_language placeholders
+        /// replaced by their actual values. Single source of truth for all request paths.
+        /// </summary>
+        private string GetLlmPromptWithLanguages()
+        {
+            return GetLlmPrompt()
+                .Replace("source_language", MapLanguageCode(GetSourceLanguage()))
+                .Replace("target_language", MapLanguageCode(GetTargetLanguage()));
+        }
+
         private string GetSourceLanguage()
         {
             if (!Application.Current.Dispatcher.CheckAccess())
@@ -2865,9 +2873,8 @@ namespace RSTGameTranslation
                 };
                 string jsonToTranslate = JsonSerializer.Serialize(ocrData, jsonOptions);
 
-                // Get the prompt template
-                string prompt = GetLlmPrompt();
-                prompt = prompt.Replace("source_language", MapLanguageCode(GetSourceLanguage())).Replace("target_language", MapLanguageCode(GetTargetLanguage()));
+                // Get the prompt template with language placeholders resolved
+                string prompt = GetLlmPromptWithLanguages();
 
                 // Log the LLM request
                 LogManager.Instance.LogLlmRequest(prompt, jsonToTranslate);
@@ -2915,22 +2922,8 @@ namespace RSTGameTranslation
                 using JsonDocument doc = JsonDocument.Parse(response);
                 var root = doc.RootElement;
 
-                // ChatGPT format: {"translated_text": "...", ...}
-                if (currentService == "ChatGPT")
-                {
-                    if (root.TryGetProperty("translated_text", out JsonElement translatedTextElement))
-                    {
-                        string? translatedTextJson = translatedTextElement.GetString();
-                        if (!string.IsNullOrEmpty(translatedTextJson) &&
-                            translatedTextJson.StartsWith("{") &&
-                            translatedTextJson.EndsWith("}"))
-                        {
-                            return (translatedTextJson, false);
-                        }
-                    }
-                }
                 // Gemini/Ollama/LM Studio format: candidates[0].content.parts[0].text
-                else if (currentService == "Gemini" || currentService == "Ollama" || currentService == "LM Studio")
+                if (currentService == "Gemini" || currentService == "Ollama" || currentService == "LM Studio")
                 {
                     if (root.TryGetProperty("candidates", out JsonElement candidates) &&
                         candidates.GetArrayLength() > 0)
@@ -2955,8 +2948,8 @@ namespace RSTGameTranslation
                         }
                     }
                 }
-                // Mistral/Groq/Custom API format: choices[0].message.content
-                else if (currentService == "Mistral" || currentService == "Groq" || currentService == "Custom API")
+                // ChatGPT/Mistral/Groq/Custom API format: choices[0].message.content
+                else if (currentService == "ChatGPT" || currentService == "Mistral" || currentService == "Groq" || currentService == "Custom API")
                 {
                     if (root.TryGetProperty("choices", out JsonElement choices) &&
                         choices.GetArrayLength() > 0)

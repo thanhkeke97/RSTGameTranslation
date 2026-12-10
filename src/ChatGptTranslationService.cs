@@ -15,7 +15,6 @@ namespace RSTGameTranslation
         /// <summary>Open the HTTPS connection before the first translation (see TranslationWarmUp).</summary>
         internal static Task WarmUpConnectionAsync() =>
             TranslationWarmUp.OpenConnectionsAsync(_httpClient, "ChatGPT", "https://api.openai.com/");
-        private readonly string _configFilePath;
 
         // reasoning_effort values tried in order, fastest first; supported values differ per model
         // GPT-6 models accept none/low/medium/high/xhigh/max (no "minimal"); if a value is
@@ -23,7 +22,7 @@ namespace RSTGameTranslation
         private static readonly string[] ReasoningEfforts = { "none", "low", "medium" };
 
         // Parameters this service sends that a model may not support
-        private static readonly HashSet<string> OptionalParameters = new() { "temperature", "max_completion_tokens", "reasoning_effort" };
+        private static readonly HashSet<string> OptionalParameters = new() { "temperature", "max_completion_tokens", "reasoning_effort", "response_format" };
 
         // Read OpenAI's 400 error ({"error": {"param": ..., "code": ...}}). If it names one of our optional
         // parameters, remember the adjustment for this model and return true so the request is retried.
@@ -33,18 +32,28 @@ namespace RSTGameTranslation
             try
             {
                 using JsonDocument doc = JsonDocument.Parse(responseContent);
-                if (!doc.RootElement.TryGetProperty("error", out JsonElement error) ||
-                    !error.TryGetProperty("param", out JsonElement paramElement) ||
-                    paramElement.ValueKind != JsonValueKind.String)
+                if (!doc.RootElement.TryGetProperty("error", out JsonElement error))
                     return false;
 
-                string param = paramElement.GetString() ?? "";
-                if (!OptionalParameters.Contains(param) || !sentParameters.Contains(param))
-                    return false;
-
+                string param = error.TryGetProperty("param", out JsonElement paramElement) && paramElement.ValueKind == JsonValueKind.String
+                    ? paramElement.GetString() ?? ""
+                    : "";
                 string code = error.TryGetProperty("code", out JsonElement codeElement) && codeElement.ValueKind == JsonValueKind.String
                     ? codeElement.GetString() ?? ""
                     : "";
+
+                // A model that doesn't support response_format rejects it with a json_object error;
+                // the param may be absent or named differently, so match on the code too.
+                bool isResponseFormatError = param == "response_format" ||
+                    code.Contains("json_object", StringComparison.OrdinalIgnoreCase);
+                if (isResponseFormatError && sentParameters.Contains("response_format"))
+                {
+                    ReasoningFallback.Drop(modelKey, "response_format");
+                    return true;
+                }
+
+                if (!OptionalParameters.Contains(param) || !sentParameters.Contains(param))
+                    return false;
 
                 if (param == "reasoning_effort")
                 {
@@ -74,33 +83,7 @@ namespace RSTGameTranslation
             return client;
         }
 
-        public ChatGptTranslationService()
-        {
-            // Get the configuration file path
-            string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-            _configFilePath = System.IO.Path.Combine(appDirectory, "chatgpt_config.txt");
-            
-            // Ensure the config file exists
-            if (!System.IO.File.Exists(_configFilePath))
-            {
-                CreateDefaultConfigFile();
-            }
-        }
-        
-        private void CreateDefaultConfigFile()
-        {
-            try
-            {
-                string defaultPrompt = "You are a translator. Translate the text I'll provide into English. Keep it simple and conversational.";
-                string content = $"<llm_prompt_multi_start>\n{defaultPrompt}\n<llm_prompt_multi_end>";
-                System.IO.File.WriteAllText(_configFilePath, content);
-                Console.WriteLine("Created default ChatGPT config file");
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error creating default ChatGPT config file: {ex.Message}");
-            }
-        }
+        // The shared chatgpt_config.txt is created by ConfigManager.EnsureServiceConfigFilesExist()
 
         public Task<string?> TranslateAsync(string jsonData, string prompt) =>
             TranslateAsync(jsonData, prompt, ConfigManager.Instance.GetChatGptApiKey(), new HashSet<string>());
@@ -123,35 +106,18 @@ namespace RSTGameTranslation
                 // Log the original input
                 //Console.WriteLine($"ChatGPT input JSON: {jsonData}");
 
-                // Parse the input JSON
-                JsonElement inputJson = JsonSerializer.Deserialize<JsonElement>(jsonData);
-
-                // Get custom prompt from config
-                string customPrompt = ConfigManager.Instance.GetServicePrompt("ChatGPT");
-
-                // Build messages array for ChatGPT API
+                // Build messages array for ChatGPT API. Same shape as the other LLM services:
+                // the caller-supplied prompt (with language placeholders already resolved) plus the data.
                 var messages = new List<Dictionary<string, string>>();
 
-                // Use the exact prompt format as specified
-                StringBuilder systemPrompt = new StringBuilder();
+                string userContent = string.IsNullOrWhiteSpace(prompt)
+                    ? jsonData
+                    : prompt + "\n" + jsonData;
 
-                // Add any custom instructions from the config file
-                if (!string.IsNullOrWhiteSpace(customPrompt) && !customPrompt.Contains("translator"))
-                {
-                    systemPrompt.AppendLine(customPrompt);
-                }
-
-                messages.Add(new Dictionary<string, string>
-                {
-                    { "role", "system" },
-                    { "content", systemPrompt.ToString() }
-                });
-
-                // Add the text to translate as the user message
                 messages.Add(new Dictionary<string, string>
                 {
                     { "role", "user" },
-                    { "content", "Here is the input JSON:\n\n" + jsonData }
+                    { "content", userContent }
                 });
 
                 // Create request body. Optional parameters that a model rejected earlier are left out
@@ -170,6 +136,11 @@ namespace RSTGameTranslation
                 {
                     // Replaces the deprecated max_tokens; on reasoning models it also covers reasoning tokens
                     requestBody["max_completion_tokens"] = 4096;
+                }
+                if (!ReasoningFallback.IsDropped(modelKey, "response_format"))
+                {
+                    // Ask for strict JSON output; dropped after a model rejects it
+                    requestBody["response_format"] = new Dictionary<string, string> { { "type", "json_object" } };
                 }
 
                 // Prefer speed: as little reasoning as the model allows
@@ -280,86 +251,9 @@ namespace RSTGameTranslation
                                 }
                             }
 
-                            // Check if the response is in JSON format
-                            if (translatedText.StartsWith("{") && translatedText.EndsWith("}"))
-                            {
-                                try
-                                {
-                                    // Validate it's proper JSON by parsing it
-                                    var translatedJson = JsonSerializer.Deserialize<JsonElement>(translatedText);
-
-                                    // Log that we got valid JSON
-                                    Console.WriteLine("ChatGPT returned valid JSON");
-
-                                    // Check if this is a game JSON translation with text_blocks
-                                    if (translatedJson.TryGetProperty("text_blocks", out _))
-                                    {
-                                        // For game JSON format, we need to match the format that the other translation services use
-                                        Console.WriteLine("This is a game JSON format - wrapping in the standard format");
-
-                                        // Save the translated JSON to a debug file for inspection
-                                        try
-                                        {
-                                            string appDirectory = AppDomain.CurrentDomain.BaseDirectory;
-                                            string debugFilePath = System.IO.Path.Combine(appDirectory, "chatgpt_translation_debug.txt");
-                                            System.IO.File.WriteAllText(debugFilePath, translatedText);
-                                            Console.WriteLine($"Debug translation saved to {debugFilePath}");
-                                        }
-                                        catch (Exception ex)
-                                        {
-                                            Console.WriteLine($"Failed to write debug file: {ex.Message}");
-                                        }
-
-                                        // Based on the format of other translators, we need the text to be wrapped
-                                        var outputJson = new Dictionary<string, object>
-                                        {
-                                            { "translated_text", translatedText },
-                                            { "original_text", jsonData },
-                                            { "detected_language", inputJson.GetProperty("source_language").GetString() ?? "ja" }
-                                        };
-
-                                        string finalOutput = JsonSerializer.Serialize(outputJson);
-                                        Console.WriteLine($"Final wrapped output: {finalOutput.Substring(0, Math.Min(100, finalOutput.Length))}...");
-
-                                        return finalOutput;
-                                    }
-                                    else
-                                    {
-                                        // For other formats, we'll wrap the result in the standard format
-                                        var compatibilityOutput = new Dictionary<string, object>
-                                        {
-                                            { "translated_text", translatedText },
-                                            { "original_text", jsonData },
-                                            { "detected_language", inputJson.GetProperty("source_language").GetString() ?? "ja" }
-                                        };
-
-                                        string finalOutput = JsonSerializer.Serialize(compatibilityOutput);
-
-                                        // Log the final output format
-                                        Console.WriteLine($"Final output format: {finalOutput.Substring(0, Math.Min(100, finalOutput.Length))}...");
-
-                                        return finalOutput;
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    Console.WriteLine($"Error parsing JSON response: {ex.Message}");
-                                    // Not valid JSON, will handle as plain text below
-                                }
-                            }
-
-                            // If we got plain text or invalid JSON, wrap it in our format
-                            var formattedOutput = new Dictionary<string, object>
-                            {
-                                { "translated_text", translatedText },
-                                { "original_text", jsonData },
-                                { "detected_language", inputJson.GetProperty("source_language").GetString() ?? "ja" }
-                            };
-
-                            string output = JsonSerializer.Serialize(formattedOutput);
-                            Console.WriteLine($"Formatted as plain text, output: {output.Substring(0, Math.Min(100, output.Length))}...");
-
-                            return output;
+                            // Return the model's content as-is (JSON or plain text), same as the other
+                            // OpenAI-compatible services. Logic.ExtractInnerContentFromResponse parses it.
+                            return translatedText;
                         }
                     }
                     catch (Exception ex)
