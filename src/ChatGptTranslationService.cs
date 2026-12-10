@@ -18,7 +18,9 @@ namespace RSTGameTranslation
         private readonly string _configFilePath;
 
         // reasoning_effort values tried in order, fastest first; supported values differ per model
-        private static readonly string[] ReasoningEfforts = { "none", "minimal", "low" };
+        // GPT-6 models accept none/low/medium/high/xhigh/max (no "minimal"); if a value is
+        // rejected the step-down ladder below falls back to lower efforts.
+        private static readonly string[] ReasoningEfforts = { "none", "low", "medium" };
 
         // Parameters this service sends that a model may not support
         private static readonly HashSet<string> OptionalParameters = new() { "temperature", "max_completion_tokens", "reasoning_effort" };

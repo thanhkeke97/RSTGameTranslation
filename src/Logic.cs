@@ -17,6 +17,9 @@ namespace RSTGameTranslation
     public class Logic
     {
         private static Logic? _instance;
+        // Guards structural changes to the text object lists (_textObjects / _textObjectsOld). The OCR pipeline
+        // adds/clears objects off the UI thread while windows enumerate them, so reads must take snapshots.
+        private readonly object _textObjectsLock = new object();
         private List<TextObject> _textObjects;
         private List<TextObject> _textObjectsOld;
         // Copy of the frame being OCR'd, for sampling the overlay background colour once its result is in
@@ -47,9 +50,10 @@ namespace RSTGameTranslation
         private bool _textIsGrowing;
         private const double TypewriterExtraWaitSeconds = 0.6;
 
-        // Properties to expose to other classes
-        public List<TextObject> TextObjects => _textObjects;
-        public List<TextObject> TextObjectsOld => _textObjectsOld;
+        // Properties to expose to other classes. Snapshot copies: the live list may be modified by the OCR
+        // pipeline at any time, so exposing it directly would let callers enumerate a changing collection.
+        public List<TextObject> TextObjects { get { lock (_textObjectsLock) return new List<TextObject>(_textObjects); } }
+        public List<TextObject> TextObjectsOld { get { lock (_textObjectsLock) return new List<TextObject>(_textObjectsOld); } }
 
         // Events
         public event EventHandler<TextObject>? TextObjectAdded;
@@ -112,14 +116,30 @@ namespace RSTGameTranslation
             _overlayContainer = overlayContainer;
         }
 
-        // Get the list of current text objects
+        // Get a snapshot of the current text objects (safe to enumerate off the OCR thread)
         public IReadOnlyList<TextObject> GetTextObjects()
         {
-            return _textObjects.AsReadOnly();
+            lock (_textObjectsLock)
+            {
+                return _textObjects.ToList();
+            }
         }
         public IReadOnlyList<TextObject> GetTextObjectsOld()
         {
-            return _textObjectsOld.AsReadOnly();
+            lock (_textObjectsLock)
+            {
+                return _textObjectsOld.ToList();
+            }
+        }
+
+        // Point-in-time snapshot used while a translation is in flight: the live list may be cleared and
+        // rebuilt by newer OCR results, which would shift indices under an in-flight response.
+        private List<TextObject> GetTextObjectsSnapshot()
+        {
+            lock (_textObjectsLock)
+            {
+                return _textObjects.ToList();
+            }
         }
 
         // Called when the application starts
@@ -190,7 +210,7 @@ namespace RSTGameTranslation
             {
                 try
                 {
-                    if (_textObjects == null || _textObjects.Count == 0)
+                    if (GetTextObjectsSnapshot().Count == 0)
                     {
                         Console.WriteLine("No text objects available to retry translation.");
                         return;
@@ -224,7 +244,7 @@ namespace RSTGameTranslation
         // Process Google Translate JSON response
         private void ProcessGoogleTranslateJson(JsonElement rootElement, bool addToChatBox = true, IReadOnlyList<TextObject>? combinedBlocks = null)
         {
-            combinedBlocks ??= _textObjects;
+            combinedBlocks ??= GetTextObjectsSnapshot();
             try
             {
                 Console.WriteLine("Processing Google Translate response");
@@ -297,8 +317,8 @@ namespace RSTGameTranslation
                                 else
                                 {
                                     // Handle the old way for backward compatibility
-                                    // Find the matching text object by ID
-                                    var matchingTextObj = _textObjects.FirstOrDefault(t => t.ID == id);
+                                    // Find the matching text object by ID (snapshot: the live list may change meanwhile)
+                                    var matchingTextObj = combinedBlocks.FirstOrDefault(t => t.ID == id);
                                     if (matchingTextObj != null)
                                     {
                                         // Apply RTL specific handling if needed
@@ -328,13 +348,13 @@ namespace RSTGameTranslation
                                     {
                                         // Try to extract index from ID (text_X format)
                                         string indexStr = id.Substring(5); // Remove "text_" prefix
-                                        if (int.TryParse(indexStr, out int index) && index >= 0 && index < _textObjects.Count)
+                                        if (int.TryParse(indexStr, out int index) && index >= 0 && index < combinedBlocks.Count)
                                         {
                                             // Apply RTL specific handling if needed
                                             if (isRtlLanguage)
                                             {
                                                 // Set flow direction for RTL languages
-                                                _textObjects[index].FlowDirection = FlowDirection.RightToLeft;
+                                                combinedBlocks[index].FlowDirection = FlowDirection.RightToLeft;
 
                                                 // Optionally add Unicode RLM (Right-to-Left Mark) if needed
                                                 if (!translatedText.StartsWith('\u200F'))
@@ -345,12 +365,12 @@ namespace RSTGameTranslation
                                             else
                                             {
                                                 // Ensure LTR for non-RTL languages
-                                                _textObjects[index].FlowDirection = FlowDirection.LeftToRight;
+                                                combinedBlocks[index].FlowDirection = FlowDirection.LeftToRight;
                                             }
 
                                             // Update by index if ID matches format
-                                            _textObjects[index].TextTranslated = translatedText;
-                                            _textObjects[index].UpdateUIElement();
+                                            combinedBlocks[index].TextTranslated = translatedText;
+                                            combinedBlocks[index].UpdateUIElement();
                                             Console.WriteLine($"Updated text object at index {index} with translation from Google Translate");
                                         }
                                         else
@@ -606,11 +626,12 @@ namespace RSTGameTranslation
                                 }
 
                                 // Add the detected text to the ChatBox
-                                if (_textObjects.Count > 0)
+                                var currentTextObjects = GetTextObjectsSnapshot();
+                                if (currentTextObjects.Count > 0)
                                 {
                                     // Build a string with all the detected text
                                     StringBuilder detectedText = new StringBuilder();
-                                    foreach (var textObject in _textObjects)
+                                    foreach (var textObject in currentTextObjects)
                                     {
                                         detectedText.AppendLine(textObject.Text);
                                     }
@@ -1289,7 +1310,10 @@ namespace RSTGameTranslation
                 }
 
                 // Add to our collection
-                _textObjects.Add(textObject);
+                lock (_textObjectsLock)
+                {
+                    _textObjects.Add(textObject);
+                }
 
                 // Raise event to notify listeners (MonitorWindow)
                 TextObjectAdded?.Invoke(this, textObject);
@@ -1334,7 +1358,8 @@ namespace RSTGameTranslation
             try
             {
                 // Only proceed if we have text objects
-                if (_textObjects.Count == 0) return;
+                var textObjects = GetTextObjectsSnapshot();
+                if (textObjects.Count == 0) return;
 
                 // Check if we need to run on the UI thread
                 if (!Application.Current.Dispatcher.CheckAccess())
@@ -1345,7 +1370,7 @@ namespace RSTGameTranslation
                     return;
                 }
 
-                foreach (TextObject textObj in _textObjects)
+                foreach (TextObject textObj in textObjects)
                 {
                     // Calculate new position based on original capture position and current offset
                     // Use negative offset since we want text to move in opposite direction of the window
@@ -1718,7 +1743,10 @@ namespace RSTGameTranslation
 
             try
             {
-                _textObjects.Clear();
+                lock (_textObjectsLock)
+                {
+                    _textObjects.Clear();
+                }
 
                 string combinedAudio = string.Join(" ", batchToProcess);
 
@@ -1736,7 +1764,10 @@ namespace RSTGameTranslation
                     captureY: 0
                 );
 
-                _textObjects.Add(audioTextObject);
+                lock (_textObjectsLock)
+                {
+                    _textObjects.Add(audioTextObject);
+                }
 
                 AudioTiming.Log("4. Translation start", $"{batchToProcess.Count} line(s), {ConfigManager.Instance.GetCurrentTranslationService()}");
                 var translateTimer = System.Diagnostics.Stopwatch.StartNew();
@@ -1866,7 +1897,10 @@ namespace RSTGameTranslation
                     backgroundColor);
 
                 // Add to our collection
-                _textObjects.Add(textObject);
+                lock (_textObjectsLock)
+                {
+                    _textObjects.Add(textObject);
+                }
 
                 // Don't add to main window UI anymore
                 // Just raise the event to notify MonitorWindow
@@ -1895,7 +1929,10 @@ namespace RSTGameTranslation
                 }
 
                 // Clear the collection
-                _textObjects.Clear();
+                lock (_textObjectsLock)
+                {
+                    _textObjects.Clear();
+                }
                 _textIDCounter = 0;
                 // No need to remove from the main window UI anymore
 
@@ -1914,7 +1951,7 @@ namespace RSTGameTranslation
         //! Process structured JSON translation from ChatGPT or other services
         private void ProcessStructuredJsonTranslation(JsonElement translatedRoot, bool addToChatBox = true, IReadOnlyList<TextObject>? combinedBlocks = null)
         {
-            combinedBlocks ??= _textObjects;
+            combinedBlocks ??= GetTextObjectsSnapshot();
             try
             {
                 Console.WriteLine("Processing structured JSON translation");
@@ -1999,8 +2036,8 @@ namespace RSTGameTranslation
                                 else
                                 {
                                     // Handle the old way for backward compatibility
-                                    // Find the matching text object by ID
-                                    var matchingTextObj = _textObjects.FirstOrDefault(t => t.ID == id);
+                                    // Find the matching text object by ID (snapshot: the live list may change meanwhile)
+                                    var matchingTextObj = combinedBlocks.FirstOrDefault(t => t.ID == id);
                                     if (matchingTextObj != null)
                                     {
                                         // Apply RTL specific handling if needed
@@ -2031,13 +2068,13 @@ namespace RSTGameTranslation
                                     {
                                         // Try to extract index from ID (text_X format)
                                         string indexStr = id.Substring(5); // Remove "text_" prefix
-                                        if (int.TryParse(indexStr, out int index) && index >= 0 && index < _textObjects.Count)
+                                        if (int.TryParse(indexStr, out int index) && index >= 0 && index < combinedBlocks.Count)
                                         {
                                             // Apply RTL specific handling if needed
                                             if (isRtlLanguage)
                                             {
                                                 // Set flow direction for RTL languages
-                                                _textObjects[index].FlowDirection = FlowDirection.RightToLeft;
+                                                combinedBlocks[index].FlowDirection = FlowDirection.RightToLeft;
 
                                                 // Optionally add Unicode RLM (Right-to-Left Mark) if needed
                                                 if (!translatedText.StartsWith('\u200F'))
@@ -2048,12 +2085,12 @@ namespace RSTGameTranslation
                                             else
                                             {
                                                 // Ensure LTR for non-RTL languages
-                                                _textObjects[index].FlowDirection = FlowDirection.LeftToRight;
+                                                combinedBlocks[index].FlowDirection = FlowDirection.LeftToRight;
                                             }
 
                                             // Update by index if ID matches format
-                                            _textObjects[index].TextTranslated = translatedText;
-                                            _textObjects[index].UpdateUIElement();
+                                            combinedBlocks[index].TextTranslated = translatedText;
+                                            combinedBlocks[index].UpdateUIElement();
                                             Console.WriteLine($"Updated text object at index {index} with translation");
                                         }
                                         else
@@ -2129,7 +2166,8 @@ namespace RSTGameTranslation
 
         private void AddTranslatedTextObjectsToChatBox()
         {
-            AddTranslationsToChatBox(_textObjects.Select(t => (t.Y, t.Text, t.TextTranslated)));
+            // Snapshot under lock: the OCR pipeline may add/clear _textObjects concurrently.
+            AddTranslationsToChatBox(GetTextObjectsSnapshot().Select(t => (t.Y, t.Text, t.TextTranslated)));
         }
 
         // Adds translations to the ChatBox history in reading order (top to bottom)
@@ -2197,7 +2235,12 @@ namespace RSTGameTranslation
                     ChatBoxWindow.Instance.ShowTranslationStatus(false);
                 }
 
-                if (_textObjects.Count == 0)
+                // One consistent snapshot for this whole translation cycle: the OCR
+                // pipeline mutates _textObjects concurrently, so reading it live here
+                // could cause torn reads or mismatched indices later on.
+                var currentTextObjects = GetTextObjectsSnapshot();
+
+                if (currentTextObjects.Count == 0)
                 {
                     Console.WriteLine("No text objects to translate");
                     OnFinishedThings(true);
@@ -2244,7 +2287,7 @@ namespace RSTGameTranslation
                 }
                 var cachedObjects = readCache ? ApplyCachedTranslations() : new HashSet<TextObject>();
 
-                if (cachedObjects.Count == _textObjects.Count)
+                if (cachedObjects.Count == currentTextObjects.Count)
                 {
                     OcrTiming.Log("3. Translation served from cache", $"{cachedObjects.Count} block(s)");
                     AddTranslatedTextObjectsToChatBox();
@@ -2252,7 +2295,7 @@ namespace RSTGameTranslation
                 else
                 {
                     // Blocks already translated from the cache are not sent
-                    var blocks = _textObjects.Where(t => !cachedObjects.Contains(t)).ToList();
+                    var blocks = currentTextObjects.Where(t => !cachedObjects.Contains(t)).ToList();
 
                     using var concurrency = new SemaphoreSlim(MangaMaxParallelRequests);
                     var processLock = new object();
@@ -2377,11 +2420,11 @@ namespace RSTGameTranslation
                 }
 
                 // A response that could not be parsed into any translated text also counts as a failure
-                OnboardingTips.OnTranslationResult(currentService, _textObjects.Any(t => !string.IsNullOrEmpty(t.TextTranslated)));
+                OnboardingTips.OnTranslationResult(currentService, currentTextObjects.Any(t => !string.IsNullOrEmpty(t.TextTranslated)));
 
                 if (cacheEnabled)
                 {
-                    foreach (var textObject in _textObjects)
+                    foreach (var textObject in currentTextObjects)
                     {
                         TranslationCache.Instance.Set(textObject.Text, textObject.TextTranslated);
                     }
@@ -2590,7 +2633,7 @@ namespace RSTGameTranslation
             var task = _prefetchTask;
             var texts = _prefetchTexts;
             if (task == null || task.IsCompleted || texts == null ||
-                !texts.SequenceEqual(_textObjects.Select(t => t.Text)))
+                !texts.SequenceEqual(GetTextObjectsSnapshot().Select(t => t.Text)))
                 return;
 
             OcrTiming.Log("3a. Waiting for the prefetch of this text");
@@ -2659,7 +2702,8 @@ namespace RSTGameTranslation
         private HashSet<TextObject> ApplyCachedTranslations()
         {
             var found = new HashSet<TextObject>();
-            foreach (var textObject in _textObjects)
+            // Snapshot under lock: the OCR pipeline may add/clear _textObjects concurrently.
+            foreach (var textObject in GetTextObjectsSnapshot())
             {
                 if (TranslationCache.Instance.TryGet(textObject.Text, out string translation))
                 {

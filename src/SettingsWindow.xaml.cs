@@ -2714,13 +2714,23 @@ namespace RSTGameTranslation
 
                     // Set selected model
                     string model = ConfigManager.Instance.GetChatGptModel();
+
+                    // First try to find exact match in dropdown items
+                    bool found = false;
                     foreach (ComboBoxItem item in chatGptModelComboBox.Items)
                     {
-                        if (string.Equals(item.Tag?.ToString(), model, StringComparison.OrdinalIgnoreCase))
+                        if (string.Equals(item.Content?.ToString(), model, StringComparison.OrdinalIgnoreCase))
                         {
                             chatGptModelComboBox.SelectedItem = item;
+                            found = true;
                             break;
                         }
+                    }
+
+                    // If not found in dropdown, set as custom text
+                    if (!found)
+                    {
+                        chatGptModelComboBox.Text = model;
                     }
                 }
                 else if (isGoogleTranslateSelected)
@@ -3418,12 +3428,12 @@ namespace RSTGameTranslation
                 // Handle both dropdown selection and manually typed values
                 if (groqModelComboBox.SelectedItem is ComboBoxItem selectedItem)
                 {
-                    model = selectedItem.Content?.ToString() ?? "qwen/qwen3-32b";
+                    model = selectedItem.Content?.ToString() ?? "openai/gpt-oss-120b";
                 }
                 else
                 {
                     // For manually entered text
-                    model = groqModelComboBox.Text?.Trim() ?? "qwen/qwen3-32b";
+                    model = groqModelComboBox.Text?.Trim() ?? "openai/gpt-oss-120b";
                 }
 
                 if (!string.IsNullOrWhiteSpace(model))
@@ -3464,12 +3474,12 @@ namespace RSTGameTranslation
                 // Handle both dropdown selection and manually typed values
                 if (mistralModelComboBox.SelectedItem is ComboBoxItem selectedItem)
                 {
-                    model = selectedItem.Content?.ToString() ?? "open-mistral-nemo";
+                    model = selectedItem.Content?.ToString() ?? ConfigManager.DEFAULT_MISTRAL_MODEL;
                 }
                 else
                 {
                     // For manually entered text
-                    model = mistralModelComboBox.Text?.Trim() ?? "open-mistral-nemo";
+                    model = mistralModelComboBox.Text?.Trim() ?? ConfigManager.DEFAULT_MISTRAL_MODEL;
                 }
 
                 if (!string.IsNullOrWhiteSpace(model))
@@ -3956,10 +3966,21 @@ namespace RSTGameTranslation
                 if (_isInitializing)
                     return;
 
+                string model;
+
+                // Handle both dropdown selection and manually typed values
                 if (chatGptModelComboBox.SelectedItem is ComboBoxItem selectedItem)
                 {
-                    string model = selectedItem.Tag?.ToString() ?? "gpt-4.1-mini";
+                    model = selectedItem.Content?.ToString() ?? ConfigManager.DEFAULT_CHATGPT_MODEL;
+                }
+                else
+                {
+                    // For manually entered text
+                    model = chatGptModelComboBox.Text?.Trim() ?? ConfigManager.DEFAULT_CHATGPT_MODEL;
+                }
 
+                if (!string.IsNullOrWhiteSpace(model))
+                {
                     // Save to config
                     ConfigManager.Instance.SetChatGptModel(model);
                     Console.WriteLine($"ChatGPT model set to: {model}");
@@ -3980,6 +4001,39 @@ namespace RSTGameTranslation
             catch (Exception ex)
             {
                 Console.WriteLine($"Error updating ChatGPT model: {ex.Message}");
+            }
+        }
+
+        private void ChatGptModelComboBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // Skip if initializing
+                if (_isInitializing)
+                    return;
+
+                string model = chatGptModelComboBox.Text?.Trim() ?? "";
+
+                if (!string.IsNullOrWhiteSpace(model))
+                {
+                    // Save to config
+                    ConfigManager.Instance.SetChatGptModel(model);
+                    Console.WriteLine($"ChatGPT model set from text input to: {model}");
+
+                    // Trigger retranslation if the current service is ChatGPT
+                    if (ConfigManager.Instance.GetCurrentTranslationService() == "ChatGPT")
+                    {
+                        // Reset the hash to force a retranslation
+                        Logic.Instance.ResetHash();
+
+                        // Clear any existing text objects to refresh the display
+                        Logic.Instance.ClearAllTextObjects();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error updating ChatGPT model from text input: {ex.Message}");
             }
         }
 

@@ -611,11 +611,11 @@ namespace RSTGameTranslation
             _configValues[MIN_CONTEXT_SIZE] = (8).ToString(CultureInfo.InvariantCulture);
             _configValues[GAME_INFO] = "We're playing an unspecified game.";
             _configValues[MIN_TEXT_FRAGMENT_SIZE] = (1).ToString(CultureInfo.InvariantCulture);
-            _configValues[CHATGPT_MODEL] = "gpt-4.1-mini";
+            _configValues[CHATGPT_MODEL] = DEFAULT_CHATGPT_MODEL;
             _configValues[CHATGPT_API_KEY] = "<your API key here>";
-            _configValues[MISTRAL_MODEL] = "open-mistral-nemo";
+            _configValues[MISTRAL_MODEL] = DEFAULT_MISTRAL_MODEL;
             _configValues[MISTRAL_API_KEY] = "<your API key here>";
-            _configValues[GROQ_MODEL] = "moonshotai/kimi-k2-instruct-0905";
+            _configValues[GROQ_MODEL] = "openai/gpt-oss-120b";
             _configValues[GROQ_API_KEY] = "<your API key here>";
             _configValues[GEMINI_MODEL] = DEFAULT_GEMINI_MODEL;
             _configValues[BLOCK_DETECTION_SCALE] = (3.00).ToString(CultureInfo.InvariantCulture);
@@ -3029,10 +3029,27 @@ namespace RSTGameTranslation
             Console.WriteLine("ChatGPT API key updated");
         }
 
+        // GPT-4.1 family and gpt-3.5-turbo are deprecated/shutdown by OpenAI
+        public const string DEFAULT_CHATGPT_MODEL = "gpt-6-luna";
+
         // Get/Set ChatGPT model
         public string GetChatGptModel()
         {
-            return GetValue(CHATGPT_MODEL, "gpt-3.5-turbo"); // Default to gpt-3.5-turbo
+            var configured = GetValue(CHATGPT_MODEL, DEFAULT_CHATGPT_MODEL);
+
+            // Previously shipped models were deprecated or shut down by OpenAI,
+            // so silently migrate them to the current default.
+            if (string.IsNullOrWhiteSpace(configured) || configured.StartsWith("<") ||
+                configured.Contains("gpt-3.5") ||
+                configured.Contains("gpt-4.1") ||
+                configured.Contains("gpt-4o") ||
+                configured.Contains("gpt-5-mini") ||
+                configured.Contains("gpt-5.1"))
+            {
+                return DEFAULT_CHATGPT_MODEL;
+            }
+
+            return configured;
         }
 
         public void SetChatGptModel(string? model)
@@ -3079,7 +3096,19 @@ namespace RSTGameTranslation
         // Get Groq model
         public string GetGroqModel()
         {
-            return GetValue(GROQ_MODEL, "moonshotai/kimi-k2-instruct-0905"); // Default to qwen/qwen3-32b
+            var configured = GetValue(GROQ_MODEL, "openai/gpt-oss-120b");
+
+            // Previously shipped defaults were deprecated and shut down by Groq
+            // (moonshotai/kimi-k2-instruct-0905, qwen/qwen3-32b), so silently migrate them.
+            if (string.IsNullOrWhiteSpace(configured) || configured.StartsWith("<") ||
+                configured.Contains("kimi") ||
+                configured.Contains("qwen3-32b") ||
+                configured.Contains("llama-guard-4"))
+            {
+                return "openai/gpt-oss-120b";
+            }
+
+            return configured;
         }
 
         // Set Groq model
@@ -3093,10 +3122,23 @@ namespace RSTGameTranslation
             }
         }
 
+        // Legacy pinned IDs (mistral-medium, mistral-small-2503) are retired by Mistral;
+        // the -latest aliases always point at the current snapshot.
+        public const string DEFAULT_MISTRAL_MODEL = "mistral-small-latest";
+
         // Get Mistral model
         public string GetMistralModel()
         {
-            return GetValue(MISTRAL_MODEL, "open-mistral-nemo"); // Default to open-mistral-nemo
+            var configured = GetValue(MISTRAL_MODEL, DEFAULT_MISTRAL_MODEL);
+
+            // Silently migrate retired pinned IDs to current equivalents.
+            if (string.IsNullOrWhiteSpace(configured) || configured.StartsWith("<") ||
+                configured.Contains("2503") || configured.Contains("2407"))
+            {
+                return DEFAULT_MISTRAL_MODEL;
+            }
+
+            return configured;
         }
 
         // Set Mistral model

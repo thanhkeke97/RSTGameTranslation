@@ -562,14 +562,11 @@
                                             LostFocus="GroqModelComboBox_LostFocus"
                                             IsEditable="True"
                                             Foreground="{DynamicResource TextBrush}">
-                                        <ComboBoxItem Content="qwen/qwen3-32b"/>
-                                        <ComboBoxItem Content="openai/gpt-oss-20b"/>
                                         <ComboBoxItem Content="openai/gpt-oss-120b"/>
-                                        <ComboBoxItem Content="moonshotai/kimi-k2-instruct"/>
-                                        <ComboBoxItem Content="moonshotai/kimi-k2-instruct-0905"/>
+                                        <ComboBoxItem Content="openai/gpt-oss-20b"/>
+                                        <ComboBoxItem Content="qwen/qwen3.8-27b"/>
                                         <ComboBoxItem Content="meta-llama/llama-prompt-guard-2-86m"/>
                                         <ComboBoxItem Content="meta-llama/llama-prompt-guard-2-22m"/>
-                                        <ComboBoxItem Content="meta-llama/llama-guard-4-12b"/>
                                     </ComboBox>
                                     <Button x:Name="viewGroqModelsButton" Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Btn_ViewModels]}" Grid.Column="1"
                                            Margin="5,0,0,0" Padding="5,0" Click="ViewGroqModelsButton_Click"
@@ -610,9 +607,11 @@
                                             LostFocus="MistralModelComboBox_LostFocus"
                                             IsEditable="True"
                                             Foreground="{DynamicResource TextBrush}">
-                                        <ComboBoxItem Content="mistral-medium"/>
+                                        <ComboBoxItem Content="mistral-small-latest"/>
+                                        <ComboBoxItem Content="mistral-medium-latest"/>
+                                        <ComboBoxItem Content="mistral-large-latest"/>
+                                        <ComboBoxItem Content="ministral-3b-latest"/>
                                         <ComboBoxItem Content="open-mistral-nemo"/>
-                                        <ComboBoxItem Content="mistral-small-2503"/>
                                     </ComboBox>
                                     <Button x:Name="viewMistralModelsButton" Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Btn_ViewModels]}" Grid.Column="1"
                                            Margin="5,0,0,0" Padding="5,0" Click="ViewMistralModelsButton_Click"
@@ -787,12 +786,14 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="chatGptModelComboBox" Grid.Column="0"
-                                            SelectionChanged="ChatGptModelComboBox_SelectionChanged">
-                                        <ComboBoxItem Content="GPT-4.1" Tag="gpt-4.1"/>
-                                        <ComboBoxItem Content="GPT-5.1" Tag="gpt-5.1"/>
-                                        <ComboBoxItem Content="GPT-4.1 Nano" Tag="gpt-4.1-nano"/>
-                                        <ComboBoxItem Content="GPT-4.1 Mini" Tag="gpt-4.1-mini"/>
-                                        <ComboBoxItem Content="GPT-5-Mini" Tag="gpt-5-mini"/>
+                                            SelectionChanged="ChatGptModelComboBox_SelectionChanged"
+                                            LostFocus="ChatGptModelComboBox_LostFocus"
+                                            IsEditable="True"
+                                            Foreground="{DynamicResource TextBrush}">
+                                        <ComboBoxItem Content="gpt-6.2-astra"/>
+                                        <ComboBoxItem Content="gpt-6.2-sol"/>
+                                        <ComboBoxItem Content="gpt-6.1-terra"/>
+                                        <ComboBoxItem Content="gpt-6-luna"/>
                                     </ComboBox>
                                     <Button x:Name="viewChatGptModelsButton" Content="View Models" Grid.Column="1"
                                            Margin="5,0,0,0" Padding="5,0" Click="ViewChatGptModelsButton_Click"
