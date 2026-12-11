@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - 'index.html'
-      - 'index_en.html'
+      - 'index_vi.html'
       - 'sitemap.xml'
     branches: 
       - main

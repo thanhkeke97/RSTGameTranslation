@@ -26,17 +26,16 @@ try {
         // Read the HTML file
         let htmlContent = fs.readFileSync(htmlFile, 'utf8');
 
-        // Update version in version-badge div English version
+        // Update version in hero badge (e.g. "⚡ Version 6.3 · Free & Open Source")
         htmlContent = htmlContent.replace(
-            /(<div\s+class="version-badge">)Version\s+[\d\.]+(<\/div>)/g,
-            `$1Version ${version}$2`
+            /(<div\s+class="hero-badge">[^<]*?(?:Version|Phiên bản)\s+)[\d.]+/,
+            function (_match, prefix) { return prefix + version; }
+        );
 
-        )
-        // Update version in version-badge div Vietnamese version
+        // Update version in footer paragraph (e.g. "Version 6.3 | License: BSD")
         htmlContent = htmlContent.replace(
-            /(<div\s+class="version-badge">)Phiên bản\s+[\d\.]+(<\/div>)/g,
-            `$1Phiên bản ${version}$2`
-
+            /(<p>\s*(?:Version|Phiên bản)\s+)[\d.]+/,
+            function (_match, prefix) { return prefix + version; }
         );
 
         // Update version in schema.org script

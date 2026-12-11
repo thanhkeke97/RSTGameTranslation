@@ -46,422 +46,454 @@
     <meta name="twitter:image"
         content="https://thanhkeke97.github.io/RSTGameTranslation/media/settings_gemini.png" />
 
-    <style>
+        <style>
         :root {
-            --primary-color: #3498db;
-            --secondary-color: #2980b9;
-            --background-color: #f8f9fa;
-            --text-color: #333;
-            --card-bg: #fff;
-            --border-color: #ddd;
-            --accent-green: #27ae60;
-            --accent-orange: #f39c12;
-            --accent-red: #e74c3c;
+            --primary: #6366f1;
+            --primary-strong: #4f46e5;
+            --violet: #8b5cf6;
+            --cyan: #22d3ee;
+            --green: #34d399;
+            --amber: #fbbf24;
+            --bg: #070a14;
+            --surface: rgba(17, 24, 39, 0.72);
+            --border: rgba(148, 163, 184, 0.14);
+            --text: #e5eaf3;
+            --muted: #8f9bb3;
         }
 
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            line-height: 1.6;
-            color: var(--text-color);
-            background-color: var(--background-color);
+            margin: 0;
+            font-family: 'Segoe UI', 'Inter', system-ui, Tahoma, sans-serif;
+            line-height: 1.7;
+            color: var(--text);
+            background-color: var(--bg);
+            background-image:
+                radial-gradient(ellipse 70% 45% at 15% -5%, rgba(99, 102, 241, 0.28), transparent 60%),
+                radial-gradient(ellipse 55% 38% at 95% 5%, rgba(34, 211, 238, 0.14), transparent 60%),
+                radial-gradient(ellipse 60% 40% at 50% 110%, rgba(139, 92, 246, 0.12), transparent 60%);
+            background-attachment: fixed;
+        }
+
+        ::selection { background: rgba(99, 102, 241, 0.5); color: #fff; }
+
+        /* ---------- Sticky nav bar ---------- */
+        .topnav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(7, 10, 20, 0.8);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .topnav-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+        }
+
+        .topnav-brand {
+            font-weight: 800;
+            font-size: 1.05rem;
+            color: var(--text);
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .topnav-links {
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+            list-style: none;
             margin: 0;
             padding: 0;
         }
 
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
+        .topnav-links a {
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 0.92rem;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 8px;
+            transition: color 0.2s, background-color 0.2s;
         }
 
-        header {
-            background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-            color: white;
-            padding: 40px 0;
-            text-align: center;
-            border-radius: 0 0 10px 10px;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        .topnav-links a:hover {
+            color: #fff;
+            background: rgba(99, 102, 241, 0.15);
+        }
+
+        .lang-toggle {
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            background: rgba(148, 163, 184, 0.1);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--text);
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 6px 14px;
+            transition: all 0.2s ease;
+        }
+
+        .lang-toggle:hover { border-color: var(--primary); background: rgba(99, 102, 241, 0.15); transform: translateY(-1px); }
+
+        /* ---------- Hero ---------- */
+        .hero {
             position: relative;
+            overflow: hidden;
+            padding: 90px 24px 130px;
+            text-align: center;
         }
 
-        .version-badge {
-            display: inline-block;
-            background-color: #fff;
-            color: var(--primary-color);
-            padding: 5px 10px;
-            border-radius: 20px;
-            font-weight: bold;
-            margin-top: 10px;
+        .hero::before {
+            content: '';
+            position: absolute;
+            width: 700px;
+            height: 700px;
+            left: 50%;
+            top: -350px;
+            transform: translateX(-50%);
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.35), transparent 65%);
+            pointer-events: none;
         }
 
-        h1 {
-            font-size: 2.5rem;
-            margin-bottom: 10px;
+        .hero-inner { position: relative; max-width: 860px; margin: 0 auto; }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(99, 102, 241, 0.14);
+            border: 1px solid rgba(99, 102, 241, 0.4);
+            color: #a5b4fc;
+            font-size: 0.85rem;
+            font-weight: 600;
+            padding: 6px 16px;
+            border-radius: 999px;
+            margin-bottom: 24px;
         }
+
+        .hero h1 {
+            font-size: clamp(2.4rem, 6vw, 3.8rem);
+            line-height: 1.15;
+            letter-spacing: -1px;
+            margin: 0 0 18px;
+            background: linear-gradient(120deg, #fff 30%, #a5b4fc 70%, var(--cyan));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero-sub {
+            font-size: 1.2rem;
+            color: var(--muted);
+            max-width: 640px;
+            margin: 0 auto 32px;
+        }
+
+        .hero-cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+        .btn-primary, .btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 13px 28px;
+            border-radius: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s;
+        }
+
+        .btn-primary {
+            background: linear-gradient(90deg, var(--primary-strong), var(--violet));
+            color: #fff;
+            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.4);
+        }
+
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(99, 102, 241, 0.55); color: #fff; }
+
+        .btn-ghost {
+            background: rgba(148, 163, 184, 0.08);
+            border: 1px solid var(--border);
+            color: var(--text);
+        }
+
+        .btn-ghost:hover { border-color: var(--primary); color: #fff; transform: translateY(-2px); }
+
+        /* Hero preview */
+        .hero-shot {
+            position: relative;
+            max-width: 1040px;
+            margin: -70px auto 0;
+            padding: 0 24px;
+        }
+
+        .hero-frame {
+            position: relative;
+            border-radius: 16px;
+            padding: 10px;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.35), rgba(139, 92, 246, 0.2), rgba(34, 211, 238, 0.25));
+            box-shadow: 0 30px 80px rgba(2, 6, 23, 0.85), 0 0 70px rgba(99, 102, 241, 0.22);
+        }
+
+        .hero-frame img {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1272 / 720;
+            object-fit: contain;
+            border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+        }
+
+        .hero-shot figcaption {
+            margin-top: 14px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.85rem;
+        }
+
+        /* ---------- Layout ---------- */
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+        main section { scroll-margin-top: 90px; }
 
         h2 {
-            color: var(--primary-color);
-            border-bottom: 2px solid var(--primary-color);
-            padding-bottom: 10px;
-            margin-top: 40px;
+            font-size: 1.9rem;
+            letter-spacing: -0.5px;
+            margin: 80px 0 8px;
         }
 
-        h3 {
-            color: var(--secondary-color);
-            margin-top: 25px;
+        .section-kicker {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--cyan);
+            margin-bottom: 6px;
         }
 
-        h4 {
-            color: #555;
-            margin-top: 20px;
+        .section-desc { color: var(--muted); max-width: 720px; margin: 0 0 28px; }
+
+        h3 { color: #c7d2fe; margin-top: 28px; }
+        h4 { color: var(--muted); margin-top: 22px; text-transform: uppercase; font-size: 0.82rem; letter-spacing: 1.2px; }
+
+        /* OCR cards keep their own title styling */
+        .ocr-card h4 { color: var(--text); font-size: 1.05rem; text-transform: none; letter-spacing: normal; margin: 6px 0 10px; }
+
+        a { color: #818cf8; }
+        a:hover { color: var(--cyan); }
+
+        code {
+            background: rgba(99, 102, 241, 0.14);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            color: #c7d2fe;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.88em;
         }
 
+        /* ---------- Cards ---------- */
         .feature-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-            gap: 20px;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 18px;
             margin: 30px 0;
         }
 
         .feature-card {
-            background-color: var(--card-bg);
-            border-radius: 8px;
-            padding: 20px;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s;
+        }
+
+        .feature-card::before {
+            content: '';
+            position: absolute;
+            inset: 0 0 auto 0;
+            height: 3px;
+            border-radius: 16px 16px 0 0;
+            background: linear-gradient(90deg, var(--primary), var(--cyan));
+            opacity: 0;
+            transition: opacity 0.25s;
         }
 
         .feature-card:hover {
             transform: translateY(-5px);
-            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            border-color: rgba(99, 102, 241, 0.45);
+            box-shadow: 0 16px 40px rgba(2, 6, 23, 0.6);
         }
 
-        .feature-card i {
-            color: var(--primary-color);
-            font-size: 2rem;
-            margin-bottom: 15px;
-        }
+        .feature-card:hover::before { opacity: 1; }
+        .feature-card h3 { margin-top: 0; font-size: 1.1rem; color: var(--text); }
+        .feature-card p { color: var(--muted); font-size: 0.95rem; margin-bottom: 0; }
 
-        .important-note {
-            background-color: #fff3cd;
-            border-left: 5px solid #ffc107;
-            padding: 15px;
+        /* ---------- Callout boxes ---------- */
+        .important-note, .info-box, .success-box, .warning-box {
+            padding: 18px 22px;
             margin: 20px 0;
-            border-radius: 4px;
+            border-radius: 14px;
+            border-left: 4px solid;
+            background: rgba(148, 163, 184, 0.06);
         }
 
-        .info-box {
-            background-color: #d1ecf1;
-            border-left: 5px solid #17a2b8;
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 4px;
+        .important-note, .warning-box { border-left-color: var(--amber); background: rgba(251, 191, 36, 0.07); }
+        .info-box { border-left-color: var(--cyan); background: rgba(34, 211, 238, 0.06); }
+        .success-box { border-left-color: var(--green); background: rgba(52, 211, 153, 0.07); }
+
+        /* ---------- Panels ---------- */
+        .installation-steps, .doc-section {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 28px;
+            margin: 24px 0;
+            backdrop-filter: blur(10px);
         }
 
-        .success-box {
-            background-color: #d4edda;
-            border-left: 5px solid #28a745;
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 4px;
-        }
+        .installation-steps ol { padding-left: 20px; }
+        .installation-steps li { margin-bottom: 14px; }
+        .installation-steps ul { margin: 8px 0; }
 
-        .warning-box {
-            background-color: #fff3cd;
-            border-left: 5px solid #ffc107;
-            padding: 15px;
-            margin: 20px 0;
-            border-radius: 4px;
-        }
+        /* ---------- Tables ---------- */
+        .shortcut-table, .settings-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 0.95rem; }
 
-        .installation-steps {
-            background-color: var(--card-bg);
-            border-radius: 8px;
-            padding: 20px;
-            margin: 20px 0;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-        }
-
-        .installation-steps ol {
-            padding-left: 20px;
-        }
-
-        .installation-steps li {
-            margin-bottom: 15px;
-        }
-
-        .shortcut-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 20px 0;
-        }
-
-        .shortcut-table th,
-        .shortcut-table td {
-            padding: 12px 15px;
+        .shortcut-table th, .shortcut-table td,
+        .settings-table th, .settings-table td {
+            padding: 13px 16px;
             text-align: left;
-            border-bottom: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--border);
+            vertical-align: top;
         }
 
-        .shortcut-table th {
-            background-color: var(--primary-color);
-            color: white;
-        }
-
-        .shortcut-table tr:nth-child(even) {
-            background-color: #f2f2f2;
-        }
-
-        .btn {
-            display: inline-block;
-            background-color: var(--primary-color);
-            color: white;
-            padding: 10px 20px;
-            border-radius: 5px;
-            text-decoration: none;
-            font-weight: bold;
-            transition: background-color 0.3s ease;
-            margin: 10px 5px;
-        }
-
-        .btn:hover {
-            background-color: var(--secondary-color);
-        }
-
-        .btn-success {
-            background-color: var(--accent-green);
-        }
-
-        .btn-success:hover {
-            background-color: #219a52;
-        }
-
-        footer {
-            text-align: center;
-            padding: 20px;
-            margin-top: 50px;
-            background-color: var(--primary-color);
-            color: white;
-            border-radius: 10px 10px 0 0;
-        }
-
-        .screenshot {
-            max-width: 100%;
-            height: auto;
-            border-radius: 8px;
-            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
-            margin: 20px 0;
-        }
-
-        @media (max-width: 768px) {
-            .feature-grid {
-                grid-template-columns: 1fr;
-            }
-
-            h1 {
-                font-size: 2rem;
-            }
-        }
-
-        .emoji-icon {
-            font-size: 1.2em;
-            margin-right: 8px;
-        }
-
-        .language-switch {
-            position: absolute;
-            top: 10px;
-            right: 20px;
-            background-color: rgba(255, 255, 255, 0.2);
-            padding: 5px 10px;
-            border-radius: 20px;
-        }
-
-        .language-switch a {
-            color: white;
-            text-decoration: none;
-            padding: 0 5px;
-            font-weight: bold;
-        }
-
-        .language-switch a.active {
-            text-decoration: underline;
-        }
-
-        .bmc-btn {
-            display: inline-block;
-            background: #FFDD00;
-            color: #000;
-            padding: 8px 12px;
-            border-radius: 20px;
-            text-decoration: none;
+        .shortcut-table thead th, .settings-table th {
+            background: rgba(99, 102, 241, 0.14);
+            color: #c7d2fe;
             font-weight: 700;
-            margin: 8px 0 0;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+            border-bottom: 1px solid rgba(99, 102, 241, 0.35);
         }
 
-        .bmc-btn:hover {
-            opacity: 0.95
-        }
+        .shortcut-table tbody tr:hover, .settings-table tr:hover { background: rgba(99, 102, 241, 0.07); }
 
-        /* Doc Section Styles */
-        .doc-section {
-            background-color: var(--card-bg);
-            border-radius: 8px;
-            padding: 25px;
-            margin: 20px 0;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-        }
+        .settings-group { background: rgba(99, 102, 241, 0.16); font-weight: bold; color: #a5b4fc; }
 
+        /* ---------- Workflow ---------- */
         .workflow-diagram {
             display: flex;
             justify-content: center;
             align-items: center;
             flex-wrap: wrap;
-            gap: 15px;
-            margin: 30px 0;
-            padding: 20px;
-            background-color: #f8f9fa;
-            border-radius: 8px;
+            gap: 12px;
+            margin: 26px 0;
+            padding: 24px;
+            background: rgba(99, 102, 241, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 16px;
         }
 
         .workflow-step {
             text-align: center;
-            padding: 15px 25px;
-            background-color: var(--primary-color);
-            color: white;
-            border-radius: 8px;
-            font-weight: bold;
-            min-width: 120px;
+            padding: 14px 22px;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(139, 92, 246, 0.25));
+            border: 1px solid rgba(99, 102, 241, 0.4);
+            color: #e0e7ff;
+            border-radius: 12px;
+            font-weight: 600;
+            min-width: 130px;
         }
 
-        .workflow-arrow {
-            font-size: 24px;
-            color: var(--secondary-color);
-        }
+        .workflow-arrow { font-size: 22px; color: var(--cyan); }
 
-        .settings-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 20px 0;
-        }
-
-        .settings-table th,
-        .settings-table td {
-            padding: 15px;
-            text-align: left;
-            border-bottom: 1px solid var(--border-color);
-            vertical-align: top;
-        }
-
-        .settings-table th {
-            background-color: var(--primary-color);
-            color: white;
-            width: 200px;
-        }
-
-        .settings-table tr:nth-child(even) {
-            background-color: #f8f9fa;
-        }
-
-        .settings-table tr:hover {
-            background-color: #e9ecef;
-        }
-
-        .settings-group {
-            background-color: #e3f2fd;
-            font-weight: bold;
-            color: var(--primary-color);
-        }
-
-        .ocr-comparison {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 15px;
-            margin: 20px 0;
-        }
+        /* ---------- OCR cards ---------- */
+        .ocr-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 20px 0; }
 
         .ocr-card {
-            background-color: var(--card-bg);
-            border: 2px solid var(--border-color);
-            border-radius: 8px;
-            padding: 15px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
             text-align: center;
         }
 
-        .ocr-card.recommended {
-            border-color: var(--accent-green);
-            background-color: #d4edda;
+        .ocr-card.recommended { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.06); }
+
+        .ocr-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; margin: 0 3px 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .badge-fast { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .badge-medium { background: rgba(251, 191, 36, 0.15); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.4); }
+        .badge-slow { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .badge-builtin { background: rgba(6, 182, 212, 0.15); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.4); }
+        .badge-external { background: rgba(100, 116, 139, 0.2); color: #cbd5e1; border: 1px solid rgba(100, 116, 139, 0.4); }
+
+        /* ---------- TOC ---------- */
+        .toc { background: rgba(99, 102, 241, 0.05); border: 1px solid var(--border); border-radius: 16px; padding: 22px 26px; margin: 24px 0; }
+        .toc ul { list-style: none; padding-left: 0; margin: 8px 0; }
+        .toc li { margin: 9px 0; }
+        .toc a { color: #a5b4fc; text-decoration: none; font-weight: 500; }
+        .toc a:hover { color: var(--cyan); text-decoration: underline; text-underline-offset: 3px; }
+        .toc ul ul { margin-left: 20px; margin-top: 4px; }
+        .toc ul ul li { font-size: 14px; color: var(--muted); }
+
+        /* ---------- FAQ ---------- */
+        details { border-bottom: 1px solid var(--border); padding: 4px 0; }
+        details summary { cursor: pointer; padding: 14px 10px; font-weight: 600; color: #c7d2fe; border-radius: 8px; transition: background-color 0.2s, color 0.2s; list-style-position: inside; }
+        details summary:hover { background: rgba(99, 102, 241, 0.08); color: #fff; }
+        details[open] summary { color: var(--cyan); }
+        details > div { padding: 4px 16px 16px; }
+
+        /* ---------- Footer ---------- */
+        footer {
+            text-align: center;
+            padding: 40px 24px;
+            margin-top: 90px;
+            background: rgba(10, 14, 28, 0.9);
+            border-top: 1px solid var(--border);
+            color: var(--muted);
         }
 
-        .ocr-badge {
+        footer a { color: #a5b4fc; text-decoration: none; font-weight: 600; }
+        footer a:hover { color: var(--cyan); }
+
+        .screenshot { max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 12px 40px rgba(2, 6, 23, 0.7); margin: 20px 0; }
+        .emoji-icon { font-size: 1.2em; margin-right: 8px; }
+
+        /* ---------- Misc buttons ---------- */
+        .bmc-btn {
             display: inline-block;
-            padding: 5px 10px;
-            border-radius: 15px;
-            font-size: 12px;
-            font-weight: bold;
-            margin-bottom: 10px;
-        }
-
-        .badge-fast {
-            background-color: #28a745;
-            color: white;
-        }
-
-        .badge-medium {
-            background-color: #ffc107;
-            color: #333;
-        }
-
-        .badge-slow {
-            background-color: #dc3545;
-            color: white;
-        }
-
-        .badge-builtin {
-            background-color: #17a2b8;
-            color: white;
-        }
-
-        .badge-external {
-            background-color: #6c757d;
-            color: white;
-        }
-
-        .toc {
-            background-color: #f8f9fa;
-            border-radius: 8px;
-            padding: 20px;
-            margin: 20px 0;
-        }
-
-        .toc ul {
-            list-style: none;
-            padding-left: 0;
-        }
-
-        .toc li {
-            margin: 10px 0;
-        }
-
-        .toc a {
-            color: var(--primary-color);
+            background: linear-gradient(90deg, #fbbf24, #f59e0b);
+            color: #1c1917;
+            padding: 13px 28px;
+            border-radius: 12px;
             text-decoration: none;
-            font-weight: 500;
+            font-weight: 700;
+            box-shadow: 0 8px 24px rgba(251, 191, 36, 0.25);
+            transition: transform 0.2s, box-shadow 0.2s;
         }
 
-        .toc a:hover {
-            text-decoration: underline;
-        }
+        .bmc-btn:hover { transform: translateY(-2px); color: #000; box-shadow: 0 12px 32px rgba(251, 191, 36, 0.4); }
 
-        .toc ul ul {
-            margin-left: 20px;
-            margin-top: 5px;
-        }
-
-        .toc ul ul li {
-            font-size: 14px;
-            color: #666;
+        @media (max-width: 768px) {
+            .hero { padding: 56px 20px 90px; }
+            .hero-shot { margin-top: -50px; }
+            h2 { margin-top: 56px; font-size: 1.5rem; }
+            .topnav-inner { padding: 10px 16px; gap: 10px; }
+            .lang-toggle { margin-left: 0; }
         }
     </style>
     <!-- Schema.org markup for Google -->
@@ -498,39 +530,46 @@
 </head>
 
 <body>
-    <header>
-        <div class="container">
-            <div class="language-switch">
-                <a href="index_vi.html" class="active" hreflang="vi" lang="vi" aria-current="page">Tiếng Việt</a> |
-                <a href="./" hreflang="en" lang="en">English</a>
-            </div>
+    <nav class="topnav" aria-label="Điều hướng chính">
+        <div class="topnav-inner">
+            <a class="topnav-brand" href="#">🎮 RSTGameTranslation</a>
+            <ul class="topnav-links">
+                <li><a href="#features">Tính năng</a></li>
+                <li><a href="#quick-start">Bắt đầu nhanh</a></li>
+                <li><a href="#doc">Tài liệu</a></li>
+                <li><a href="#installation">Cài đặt</a></li>
+                <li><a href="#faq">FAQ</a></li>
+            </ul>
+            <button id="langToggle" class="lang-toggle" type="button" aria-label="Switch to English">🌐 <span>EN</span></button>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="hero-inner">
+            <div class="hero-badge">⚡ Phiên bản 6.3 · Miễn phí &amp; Mã nguồn mở</div>
             <h1>🎮 RSTGameTranslation</h1>
-            <p>Phần mềm Dịch Màn hình Game Thời gian thực</p>
-            <div style="text-align:center;margin-top:6px;">
-                <div class="version-badge">Phiên bản 6.3</div>
-                <div>
-                    <a class="bmc-btn" href="https://www.buymeacoffee.com/thanhkeke97" target="_blank" rel="noopener noreferrer">☕ Ủng hộ tác giả</a>
-                </div>
+            <p class="hero-sub">Dịch màn hình game thời gian thực — OCR + AI dịch chữ và giọng nói trong game, online hoặc 100% offline.</p>
+            <div class="hero-cta">
+                <a class="btn-primary" href="https://github.com/thanhkeke97/RSTGameTranslation/releases" target="_blank" rel="noopener">⬇ Tải về cho Windows</a>
+                <a class="btn-ghost" href="#quick-start">🚀 Bắt đầu nhanh</a>
+                <a class="bmc-btn" href="https://www.buymeacoffee.com/thanhkeke97" target="_blank" rel="noopener noreferrer">☕ Ủng hộ tác giả</a>
             </div>
         </div>
     </header>
 
+    <div class="hero-shot">
+        <figure class="hero-frame">
+            <img src="media/preview_video.gif" alt="Demo dịch RSTGameTranslation trong game theo thời gian thực với Gemini" width="1272" height="720">
+            <figcaption>Dịch trực tiếp trong game — OCR bắt phụ đề và hội thoại, AI dịch ngay lập tức</figcaption>
+        </figure>
+    </div>
+
     <main class="container">
-        <nav>
-            <h2>Điều hướng nhanh</h2>
-            <ul>
-                <li><a href="#features">✨ Tính năng chính</a></li>
-                <li><a href="#important-notes">⚠️ Lưu ý quan trọng</a></li>
-                <li><a href="#quick-start">🚀 Bắt đầu nhanh</a></li>
-                <li><a href="#doc">📖 Tài liệu hướng dẫn</a></li>
-                <li><a href="#installation">💾 Cài đặt</a></li>
-                <li><a href="#updates">🔄 Cập nhật</a></li>
-                <li><a href="#faq">❓ Câu hỏi thường gặp</a></li>
-            </ul>
-        </nav>
 
         <section id="features">
+            <span class="section-kicker">Vì sao chọn RST?</span>
             <h2>✨ Tính năng chính</h2>
+            <p class="section-desc">Mọi thứ bạn cần để chơi game bằng tiếng mẹ đẻ — từ OCR văn bản đến nhận dạng giọng nói.</p>
             <div class="feature-grid">
                 <div class="feature-card">
                     <h3>🔥 Dịch thời gian thực</h3>
@@ -574,6 +613,7 @@
         </section>
 
         <section id="important-notes">
+            <span class="section-kicker">Trước khi bắt đầu</span>
             <h2>⚠️ Lưu ý quan trọng</h2>
             <div class="important-note">
                 <ul>
@@ -590,6 +630,7 @@
         </section>
 
         <section id="quick-start">
+            <span class="section-kicker">Chỉ vài phút để dùng được</span>
             <h2>🚀 Bắt đầu nhanh</h2>
             <div class="installation-steps">
                 <h3>Sử dụng ngay (Không cần cài đặt)</h3>
@@ -1273,8 +1314,8 @@
             <h2>❓ Câu hỏi thường gặp (FAQ)</h2>
             <div class="installation-steps">
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Tại sao dịch chậm?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Tại sao dịch chậm?</summary>
+                    <div>
                         <p><strong>Nguyên nhân và giải pháp có thể:</strong></p>
                         <ul>
                             <li><strong>Vùng dịch lớn:</strong> Giảm kích thước vùng để xử lý nhanh hơn</li>
@@ -1286,8 +1327,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: OCR không nhận dạng text đúng</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: OCR không nhận dạng text đúng</summary>
+                    <div>
                         <p><strong>Các bước khắc phục:</strong></p>
                         <ul>
                             <li><strong>Kiểm tra ngôn ngữ:</strong> Đảm bảo ngôn ngữ nguồn khớp với game</li>
@@ -1300,8 +1341,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Làm sao để lấy khóa API?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Làm sao để lấy khóa API?</summary>
+                    <div>
                         <p><strong>Cho các dịch vụ khác nhau:</strong></p>
                         <ul>
                             <li><strong>Google Translate:</strong> Tùy chọn. Hoạt động không cần khóa (giới hạn gói miễn phí)</li>
@@ -1313,8 +1354,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Tôi có thể sử dụng offline không?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Tôi có thể sử dụng offline không?</summary>
+                    <div>
                         <p><strong>Có! Các tùy chọn cho sử dụng offline:</strong></p>
                         <ul>
                             <li><strong>Windows OCR / OneOCR:</strong> Tích hợp sẵn, hoạt động không cần internet</li>
@@ -1325,8 +1366,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Làm sao dịch nhiều vùng cùng lúc?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Làm sao dịch nhiều vùng cùng lúc?</summary>
+                    <div>
                         <p><strong>Thiết lập đa chọn:</strong></p>
                         <ol>
                             <li>Vào Cài đặt → Cài đặt OCR</li>
@@ -1339,8 +1380,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Overlay che UI game</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Overlay che UI game</summary>
+                    <div>
                         <p><strong>Giải pháp:</strong></p>
                         <ul>
                             <li>Làm cho vùng dịch chính xác hơn</li>
@@ -1352,8 +1393,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Tôi có thể lưu cài đặt khác nhau cho các game khác không?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Tôi có thể lưu cài đặt khác nhau cho các game khác không?</summary>
+                    <div>
                         <p><strong>Có! Sử dụng Hồ sơ Game:</strong></p>
                         <ol>
                             <li>Cấu hình cài đặt cho game đầu tiên</li>
@@ -1366,8 +1407,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Tại sao chất lượng dịch thay đổi?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Tại sao chất lượng dịch thay đổi?</summary>
+                    <div>
                         <p><strong>Các yếu tố ảnh hưởng đến chất lượng:</strong></p>
                         <ul>
                             <li><strong>Ngữ cảnh:</strong> Bật ngữ cảnh để có luồng hội thoại tốt hơn</li>
@@ -1379,8 +1420,8 @@
                 </details>
 
                 <details>
-                    <summary style="cursor: pointer; padding: 10px; font-weight: bold;">H: Làm sao báo lỗi hoặc xin hỗ trợ?</summary>
-                    <div style="padding: 15px;">
+                    <summary>H: Làm sao báo lỗi hoặc xin hỗ trợ?</summary>
+                    <div>
                         <p><strong>Kênh hỗ trợ:</strong></p>
                         <ul>
                             <li><strong>GitHub Issues:</strong> <a href="https://github.com/thanhkeke97/RSTGameTranslation/issues" target="_blank" rel="noopener">Báo lỗi tại đây</a></li>
@@ -1395,9 +1436,20 @@
 
     <footer>
         <p>RSTGameTranslation - Tạo ra với ❤️ dành cho cộng đồng game</p>
-        <p><a href="https://github.com/thanhkeke97/RSTGameTranslation" target="_blank" rel="noopener" style="color: white;">GitHub</a> | <a href="https://discord.gg/FusrDU5tdn" target="_blank" rel="noopener" style="color: white;">Discord</a></p>
-        <p>Phiên bản 6.1 | Giấy phép: BSD</p>
+        <p><a href="https://github.com/thanhkeke97/RSTGameTranslation" target="_blank" rel="noopener">GitHub</a> | <a href="https://discord.gg/FusrDU5tdn" target="_blank" rel="noopener">Discord</a></p>
+        <p>Phiên bản 6.3 | Giấy phép: BSD</p>
     </footer>
-</body>
+    <script>
+        // Language toggle: jump to the other language page, preserving the current #section anchor
+        (function () {
+            var btn = document.getElementById('langToggle');
+            if (!btn) return;
+            btn.addEventListener('click', function () {
+                var isVi = /(^|\/)index_vi\.html(\?|#|$)/.test(location.pathname);
+                location.href = (isVi ? 'index.html' : 'index_vi.html') + location.hash;
+            });
+        })();
+    </script>    
 
+</body>
 </html>

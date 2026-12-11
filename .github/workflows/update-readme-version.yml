@@ -34,16 +34,25 @@ jobs:
       - name: Update README badge
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          
+
           # Update README.md (English)
           sed -i -E \
             "s|\[!\[Version\]\([^)]+\)\]|\[!\[Version\](https://img.shields.io/badge/version-${VERSION}-blue.svg)\]|" \
             README.md
-            
+
           # Cập nhật README_vi.md (Tiếng Việt)
           sed -i -E \
             "s|\[!\[Phiên bản\]\([^)]+\)\]|\[!\[Phiên bản\](https://img.shields.io/badge/version-${VERSION}-blue.svg)\]|" \
             README_vi.md
+
+      - name: Setup Node.js (for version script)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      # Update version strings in index.html / index_vi.html (hero badge, footer, schema.org)
+      - name: Update landing page versions
+        run: node update-version.js
 
       # <--- REWORKED STEP --->
       - name: Commit, rebase & push if changed
@@ -51,8 +60,8 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name  "GitHub Action"
 
-          # Stage 2 file
-          git add README.md README_vi.md
+          # Stage updated files
+          git add README.md README_vi.md index.html index_vi.html
           
           if git diff --cached --quiet
           then
