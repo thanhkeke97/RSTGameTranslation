@@ -191,6 +191,11 @@
             line-height: 1.15;
             letter-spacing: -1px;
             margin: 0 0 18px;
+            color: #fff;
+        }
+
+        /* Gradient text on the name only — the emoji logo stays fully visible */
+        .hero h1 .grad {
             background: linear-gradient(120deg, #fff 30%, #a5b4fc 70%, var(--cyan));
             -webkit-background-clip: text;
             background-clip: text;
@@ -547,7 +552,7 @@
     <header class="hero">
         <div class="hero-inner">
             <div class="hero-badge">⚡ Phiên bản 6.3 · Miễn phí &amp; Mã nguồn mở</div>
-            <h1>🎮 RSTGameTranslation</h1>
+            <h1>🎮 <span class="grad">RSTGameTranslation</span></h1>
             <p class="hero-sub">Dịch màn hình game thời gian thực — OCR + AI dịch chữ và giọng nói trong game, online hoặc 100% offline.</p>
             <div class="hero-cta">
                 <a class="btn-primary" href="https://github.com/thanhkeke97/RSTGameTranslation/releases" target="_blank" rel="noopener">⬇ Tải về cho Windows</a>
