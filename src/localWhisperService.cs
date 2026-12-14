@@ -164,8 +164,9 @@ namespace RSTGameTranslation
             await _startLock.WaitAsync();
             try
             {
-                // Ensure previous run is stopped
-                Stop();
+                // Ensure previous run is stopped. Offloaded so a decode still in flight does not
+                // block the UI thread; _startLock is already held, so StopAsync() cannot be used here.
+                await Task.Run(() => Stop(waitForLoops: true));
                 int generation = Volatile.Read(ref _generation);
 
                 // Prepare the translation service while the model loads, so the first line does
@@ -196,12 +197,21 @@ namespace RSTGameTranslation
 
                 try
                 {
-                    await StartCaptureAsync(onResult, engine);
+                    await StartCaptureAsync(onResult, engine, generation);
                 }
                 catch
                 {
-                    Stop();
+                    await Task.Run(() => Stop(waitForLoops: true));
                     throw;
+                }
+
+                // A stop can land after the check above but before the loops exist (capture setup awaits),
+                // where there was nothing to cancel yet. Honour it instead of leaving capture running.
+                if (generation != Volatile.Read(ref _generation))
+                {
+                    Console.WriteLine("[Audio] Service was stopped during capture setup, stopping again");
+                    await Task.Run(() => Stop(waitForLoops: true));
+                    return;
                 }
             }
             catch (Exception ex)
@@ -253,7 +263,7 @@ namespace RSTGameTranslation
             return new WasapiLoopbackCapture(defaultDevice);
         }
 
-        private async Task StartCaptureAsync(Action<string, string> onResult, ISpeechRecognitionEngine engine)
+        private async Task StartCaptureAsync(Action<string, string> onResult, ISpeechRecognitionEngine engine, int generation)
         {
             loopbackCapture = await CreateLoopbackCaptureAsync();
             // debugWriter = new WaveFileWriter("debug_audio_raw.wav", loopbackCapture.WaveFormat);
@@ -295,6 +305,14 @@ namespace RSTGameTranslation
             // Setup debug writer for 16k 16bit mono
             var targetFormat = new WaveFormat(16000, 16, 1);
             // debugWriterProcessed = new WaveFileWriter("debug_audio_16k.wav", targetFormat);
+
+            // A stop may have landed while the pipeline was being built. Skip StartRecording so no
+            // audio is captured in that window; the caller re-checks and tears everything down.
+            if (generation != Volatile.Read(ref _generation))
+            {
+                Console.WriteLine("[Audio] Stopped during capture setup, not starting recording");
+                return;
+            }
 
             loopbackCapture.DataAvailable += OnGameAudioReceived;
             loopbackCapture.StartRecording();
@@ -341,6 +359,43 @@ namespace RSTGameTranslation
         }
 
         public void Stop() => Stop(waitForLoops: true);
+
+        /// <summary>
+        /// Cancel a running *or still loading* service without touching native resources. Bumps the
+        /// generation so a start that is mid-model-load backs out, and signals the loops to exit.
+        /// Deliberately takes no lock: StartServiceAsync holds _startLock for the whole model load, and
+        /// a stop arriving at that moment must still be able to cancel it.
+        /// </summary>
+        private void RequestCancel()
+        {
+            Interlocked.Increment(ref _generation);
+
+            try { _cancellationTokenSource?.Cancel(); } catch { }
+            // Tell the recognition consumer that no more segments are coming
+            try { segmentChannel?.Writer.TryComplete(); } catch { }
+        }
+
+        /// <summary>
+        /// Stop for UI code: cancels immediately, then waits for the capture/decode loops on a
+        /// thread-pool thread so the window stays responsive while an in-flight native decode finishes.
+        /// Only the cleanup is serialized with StartServiceAsync through _startLock, so a start cannot
+        /// build an engine while a stop is still tearing one down.
+        /// </summary>
+        public async Task StopAsync()
+        {
+            // Before waiting for the lock: the lock may be held by the very start we are cancelling.
+            RequestCancel();
+
+            await _startLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await Task.Run(() => Stop(waitForLoops: true)).ConfigureAwait(false);
+            }
+            finally
+            {
+                _startLock.Release();
+            }
+        }
 
         // When the app is closing: same cleanup, but without waiting up to 13 s for the loops on the
         // UI thread (which froze the window on close). Native resources still in use are released by
@@ -1007,8 +1062,8 @@ namespace RSTGameTranslation
                 // would translate the halves of a sentence on their own.
                 string utterance = string.Join(" ", lines);
                 AudioTiming.Log("3. Sent to translation", AudioTiming.Preview(utterance));
-                // Stop() blocks the UI thread while it waits for this task, so the wait for the UI thread
-                // must end when stopping; otherwise both sides wait until Stop's timeout runs out
+                // The wait for the UI thread must end when stopping: if a caller is still waiting on
+                // the loops (Stop()), both sides would otherwise sit out Stop's timeout.
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     if (!token.IsCancellationRequested)

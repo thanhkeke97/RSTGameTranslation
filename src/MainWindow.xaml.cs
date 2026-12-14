@@ -958,11 +958,12 @@ namespace RSTGameTranslation
                 else if (!enabled)
                 {
                     // Stop unconditionally: the service may still be loading its model, in which
-                    // case IsRunning is false but the pending start must be cancelled.
-                    localWhisperService.Instance.Stop();
-                    Console.WriteLine("Local Whisper Service stopped");
+                    // case IsRunning is false but the pending start must be cancelled. The cancel
+                    // lands immediately, so show "Off" first and let the loops drain in background.
                     AudioStatusEllipse.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68)); // Red
                     AudioStatusText.Text = LocalizationManager.Instance.Strings["Btn_Off"];
+                    await localWhisperService.Instance.StopAsync();
+                    Console.WriteLine("Local Whisper Service stopped");
                 }
             }
             catch (Exception ex)

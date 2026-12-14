@@ -29,8 +29,6 @@ namespace RSTGameTranslation
         private Random _random;
         private Grid? _overlayContainer;
         private int _textIDCounter = 0;
-        private DateTime _lastOcrRequestTime = DateTime.MinValue;
-        private readonly TimeSpan _minOcrInterval = TimeSpan.FromSeconds(0.2);
 
         private readonly List<string> _audioBatch = new List<string>();
         private readonly object _audioBatchLock = new object();
@@ -308,7 +306,7 @@ namespace RSTGameTranslation
                                         // Update the text object with the cleaned translated text
                                         combinedBlocks[j].TextTranslated = cleanTranslatedText;
                                         combinedBlocks[j].UpdateUIElement();
-                                        Console.WriteLine($"Updated text object at index {j} with translation from Google Translate");
+                                        Console.WriteLine($"Updated text object at index {j} with translated text");
                                     }
 
                                     // We've processed the combined text block, so we can break out of the loop
@@ -342,7 +340,7 @@ namespace RSTGameTranslation
                                         // Update the corresponding text object
                                         matchingTextObj.TextTranslated = translatedText;
                                         matchingTextObj.UpdateUIElement();
-                                        Console.WriteLine($"Updated text object {id} with translation from Google Translate");
+                                        Console.WriteLine($"Updated text object {id} with translated text");
                                     }
                                     else if (id.StartsWith("text_"))
                                     {
@@ -371,7 +369,7 @@ namespace RSTGameTranslation
                                             // Update by index if ID matches format
                                             combinedBlocks[index].TextTranslated = translatedText;
                                             combinedBlocks[index].UpdateUIElement();
-                                            Console.WriteLine($"Updated text object at index {index} with translation from Google Translate");
+                                            Console.WriteLine($"Updated text object at index {index} with translated text");
                                         }
                                         else
                                         {
@@ -2027,7 +2025,7 @@ namespace RSTGameTranslation
                                         // Update the text object with the cleaned translated text
                                         combinedBlocks[j].TextTranslated = cleanTranslatedText;
                                         combinedBlocks[j].UpdateUIElement();
-                                        Console.WriteLine($"Updated text object at index {j} with translation from Google Translate");
+                                        Console.WriteLine($"Updated text object at index {j} with translated text");
                                     }
 
                                     // We've processed the combined text block, so we can break out of the loop
@@ -2766,39 +2764,12 @@ namespace RSTGameTranslation
 
         private string GetSourceLanguage()
         {
-            if (!Application.Current.Dispatcher.CheckAccess())
-            {
-                return Application.Current.Dispatcher.Invoke(() => GetSourceLanguage());
-            }
-            // return (MainWindow.Instance.sourceLanguageComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString();
-            // Find the MainWindow instance
-            // var mainWindow = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
-            // // Get the selected ComboBoxItem
-            // if (mainWindow!.sourceLanguageComboBox.SelectedItem is ComboBoxItem selectedItem)
-            // {
-            //     // Return the content as string
-            //     return selectedItem.Content?.ToString()!;
-            // }
-
             return ConfigManager.Instance.GetSourceLanguage();
         }
 
-        // Get target language from MainWindow (for future implementation)
+        // Get target language from config
         private string GetTargetLanguage()
         {
-            if (!Application.Current.Dispatcher.CheckAccess())
-            {
-                return Application.Current.Dispatcher.Invoke(() => GetTargetLanguage());
-            }
-
-            // // Find the MainWindow instance
-            // var mainWindow = Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
-            // // Get the selected ComboBoxItem
-            // if (mainWindow!.targetLanguageComboBox.SelectedItem is ComboBoxItem selectedItem)
-            // {
-            //     // Return the content as string
-            //     return selectedItem.Content?.ToString()!;
-            // }
             return ConfigManager.Instance.GetTargetLanguage();
         }
 

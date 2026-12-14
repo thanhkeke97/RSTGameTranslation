@@ -477,8 +477,8 @@ namespace RSTGameTranslation
         // Play a sound when clicked
         private void PlayClickSound()
         {
-            // Set the sound file path
-            string soundFile = "audio\\clipboard.wav";
+            // Resolve relative to the app directory: the working directory is not always the app folder
+            string soundFile = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "audio", "clipboard.wav");
 
             // Check if file exists
             if (System.IO.File.Exists(soundFile))

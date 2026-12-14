@@ -110,8 +110,8 @@ namespace RSTGameTranslation
     {
         private static readonly Lazy<OneOCRManager> _instance = new Lazy<OneOCRManager>(() => new OneOCRManager());
         private long Context { get; set; }
-        private bool _initialized;
-        private bool _initializing;
+        private int _initialized; // 0 = not yet, 1 = ready (Interlocked-guarded)
+        private int _initializing; // 0 = idle, 1 = init in progress (Interlocked-guarded)
         
         private long _pipeline;
         private long _processOptions;
@@ -131,17 +131,17 @@ namespace RSTGameTranslation
 
         public ValueTask InitializeAsync()
         {
-            if (_initialized)
+            if (Volatile.Read(ref _initialized) != 0)
             {
                 return ValueTask.CompletedTask;
             }
 
-            if (_initializing)
+            // Only one caller runs the init; concurrent callers just return (init is idempotent).
+            if (Interlocked.CompareExchange(ref _initializing, 1, 0) != 0)
             {
                 return ValueTask.CompletedTask;
             }
 
-            _initializing = true;
             try
             {
                 PreloadAppOnnxRuntime();
@@ -153,17 +153,17 @@ namespace RSTGameTranslation
                     res = NativeMethods.OcrInitOptionsSetUseModelDelayLoad(ctx, 1);
                     if (res == 0)
                     {
-                        _initialized = true;
-                        
+                        Volatile.Write(ref _initialized, 1);
+
                         InitializePipeline();
                     }
                 }
             }
             finally
             {
-                _initializing = false;
+                Volatile.Write(ref _initializing, 0);
             }
-            
+
             return ValueTask.CompletedTask;
         }
 
@@ -424,8 +424,8 @@ namespace RSTGameTranslation
         public async Task<List<Line>> GetOcrLinesFromBitmapAsync(System.Drawing.Bitmap bitmap)
         {
             await InitializeAsync();
-            
-            if (!_initialized)
+
+            if (Volatile.Read(ref _initialized) == 0)
             {
                 Console.WriteLine("OneOCR is not available");
                 return new List<Line>();

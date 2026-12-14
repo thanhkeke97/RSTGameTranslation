@@ -11,20 +11,11 @@ namespace RSTGameTranslation
     {
         #region Singleton and Configuration
 
-        private static CharacterBlockDetectionManager? _instance;
+        private static readonly Lazy<CharacterBlockDetectionManager> _instance =
+            new Lazy<CharacterBlockDetectionManager>(() => new CharacterBlockDetectionManager());
 
-        // Singleton pattern
-        public static CharacterBlockDetectionManager Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new CharacterBlockDetectionManager();
-                }
-                return _instance;
-            }
-        }
+        // Singleton pattern (thread-safe)
+        public static CharacterBlockDetectionManager Instance => _instance.Value;
 
         // Block detection power is obtained from BlockDetectionManager
         private double GetBlockPower() => BlockDetectionManager.Instance.GetBlockDetectionScale();
@@ -1619,7 +1610,7 @@ namespace RSTGameTranslation
                             originalParagraphs.Min(p => p.Bounds.Y);
 
             // Maximum size limits for a speech bubble
-            double maxBubbleWidth = pageWidth * MAX_BUBBLE_WIDTH_RATIO;  // Maximum 40% of page width
+            double maxBubbleWidth = pageWidth * MAX_BUBBLE_WIDTH_RATIO;  // Maximum 80% of page width
             double maxBubbleHeight = pageHeight * MAX_BUBBLE_HEIGHT_RATIO; // Maximum 35% of page height
 
             foreach (var bubble in bubbles)
@@ -1804,20 +1795,11 @@ namespace RSTGameTranslation
 
     public class BlockDetectionManager
     {
-        private static BlockDetectionManager? _instance;
+        private static readonly Lazy<BlockDetectionManager> _instance =
+            new Lazy<BlockDetectionManager>(() => new BlockDetectionManager());
 
-        // Singleton pattern
-        public static BlockDetectionManager Instance
-        {
-            get
-            {
-                if (_instance == null)
-                {
-                    _instance = new BlockDetectionManager();
-                }
-                return _instance;
-            }
-        }
+        // Singleton pattern (thread-safe)
+        public static BlockDetectionManager Instance => _instance.Value;
 
         // Configuration parameters for block detection
         private double _scaleModToApplyToAllBlockDetectionParameters; // Global scale modifier for all parameters

@@ -3556,7 +3556,7 @@ namespace RSTGameTranslation
             }
         }
 
-        private void AudioProcessingModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void AudioProcessingModelComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             try
             {
@@ -3586,7 +3586,7 @@ namespace RSTGameTranslation
                     }
                     else
                     {
-                        localWhisperService.Instance.Stop();
+                        await localWhisperService.Instance.StopAsync();
                         audioServiceAutoTranslateCheckBox.IsChecked = false;
                     }
                 }
@@ -3616,7 +3616,7 @@ namespace RSTGameTranslation
             }
         }
 
-        private void WhisperRuntimeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void WhisperRuntimeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             try
             {
@@ -3660,7 +3660,7 @@ namespace RSTGameTranslation
                 // If Whisper is running, stop it
                 if (localWhisperService.Instance.IsRunning)
                 {
-                    localWhisperService.Instance.Stop();
+                    await localWhisperService.Instance.StopAsync();
                     audioServiceAutoTranslateCheckBox.IsChecked = false;
                 }
 
@@ -3771,7 +3771,7 @@ namespace RSTGameTranslation
         }
 
         // FunASR language hint selection
-        private void FunAsrLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void FunAsrLanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
             try
@@ -3783,7 +3783,7 @@ namespace RSTGameTranslation
                     // If the audio service is running, it must be restarted to pick up the new language
                     if (localWhisperService.Instance.IsRunning)
                     {
-                        localWhisperService.Instance.Stop();
+                        await localWhisperService.Instance.StopAsync();
                         audioServiceAutoTranslateCheckBox.IsChecked = false;
                     }
                 }
@@ -3795,7 +3795,7 @@ namespace RSTGameTranslation
         }
 
         // FunASR model precision (fp32 / int8) selection
-        private void FunAsrPrecisionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void FunAsrPrecisionComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
             try
@@ -3807,7 +3807,7 @@ namespace RSTGameTranslation
                     // If the audio service is running, it must be restarted to load the other model file
                     if (localWhisperService.Instance.IsRunning)
                     {
-                        localWhisperService.Instance.Stop();
+                        await localWhisperService.Instance.StopAsync();
                         audioServiceAutoTranslateCheckBox.IsChecked = false;
                     }
                 }
@@ -5777,7 +5777,7 @@ namespace RSTGameTranslation
             Console.WriteLine($"Show icon signal set to {enabled}");
         }
 
-        private void AudioProcessingProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private async void AudioProcessingProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
 
@@ -5804,7 +5804,7 @@ namespace RSTGameTranslation
                     }
                     else
                     {
-                        localWhisperService.Instance.Stop();
+                        await localWhisperService.Instance.StopAsync();
                         audioServiceAutoTranslateCheckBox.IsChecked = false;
                     }
                 }
@@ -5865,7 +5865,7 @@ namespace RSTGameTranslation
             {
                 // Stop unconditionally: a start may still be loading its model (IsRunning is
                 // false until capture begins) and must be cancelled.
-                localWhisperService.Instance.Stop();
+                await localWhisperService.Instance.StopAsync();
                 Console.WriteLine("Local Whisper Service stopped");
             }
         }
@@ -6414,7 +6414,7 @@ namespace RSTGameTranslation
             }
         }
 
-        private void WhisperThreadCountTextBox_LostFocus(object sender, RoutedEventArgs e)
+        private async void WhisperThreadCountTextBox_LostFocus(object sender, RoutedEventArgs e)
         {
             try
             {
@@ -6449,7 +6449,7 @@ namespace RSTGameTranslation
                                 }
                                 else
                                 {
-                                    localWhisperService.Instance.Stop();
+                                    await localWhisperService.Instance.StopAsync();
                                     audioServiceAutoTranslateCheckBox.IsChecked = false;
                                 }
                             }

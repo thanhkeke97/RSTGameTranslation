@@ -140,26 +140,26 @@ namespace RSTGameTranslation
                         // Calculate optimal contrast and brightness based on image analysis
                         float contrast = CalculateOptimalContrast(brightnessInfo);
                         float brightness = CalculateOptimalBrightness(brightnessInfo);
-                        
-                        // Create a color matrix to adjust brightness and contrast
+
+                        // ImageAttributes holds only one color matrix, so sharpening is folded into the
+                        // same matrix instead of calling SetColorMatrix again (which would overwrite it).
+                        float sharpenAmount = (source.Width > 100 && source.Height > 100) ? 0.5f : 0f;
+                        float diag = 1 + sharpenAmount;
+                        float off = -sharpenAmount / 4;
+
+                        // Create a color matrix to adjust brightness, contrast and (optionally) sharpen
                         float[][] colorMatrix = {
-                            new float[] {contrast, 0, 0, 0, 0},
-                            new float[] {0, contrast, 0, 0, 0},
-                            new float[] {0, 0, contrast, 0, 0},
+                            new float[] {diag * contrast, off * contrast, off * contrast, 0, 0},
+                            new float[] {off * contrast, diag * contrast, off * contrast, 0, 0},
+                            new float[] {off * contrast, off * contrast, diag * contrast, 0, 0},
                             new float[] {0, 0, 0, 1, 0},
                             new float[] {brightness, brightness, brightness, 0, 1}
                         };
-                        
+
                         attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix(colorMatrix));
-                        
+
                         // Increase gamma to make the image brighter
                         attributes.SetGamma(1.1f);
-                        
-                        // Apply sharpening using an unsharp mask
-                        if (source.Width > 100 && source.Height > 100) // Only apply to reasonably sized images
-                        {
-                            ApplyUnsharpMask(attributes);
-                        }
                         
                         // Draw the source bitmap onto the result bitmap, applying all enhancements at once
                         graphics.DrawImage(
@@ -308,38 +308,6 @@ namespace RSTGameTranslation
             }
         }
         
-        // Apply unsharp mask to enhance edges (integrated with ImageAttributes for performance)
-        private void ApplyUnsharpMask(System.Drawing.Imaging.ImageAttributes attributes)
-        {
-            try
-            {
-                // Create a color matrix that enhances edges
-                // This simulates an unsharp mask by boosting contrast along edges
-                float amount = 0.5f; // Sharpening amount (0.5 = 50%)
-                
-                // Create the color matrix for sharpening
-                // This matrix enhances differences between adjacent pixels
-                float[][] sharpenMatrix = {
-                    new float[] {1 + amount, -amount/4, -amount/4, 0, 0},
-                    new float[] {-amount/4, 1 + amount, -amount/4, 0, 0},
-                    new float[] {-amount/4, -amount/4, 1 + amount, 0, 0},
-                    new float[] {0, 0, 0, 1, 0},
-                    new float[] {0, 0, 0, 0, 1}
-                };
-                
-                // Apply the sharpening matrix
-                attributes.SetColorMatrix(
-                    new System.Drawing.Imaging.ColorMatrix(sharpenMatrix),
-                    System.Drawing.Imaging.ColorMatrixFlag.Default,
-                    System.Drawing.Imaging.ColorAdjustType.Bitmap);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Unsharp mask application failed: {ex.Message}");
-                // Continue without sharpening if it fails
-            }
-        }
-
         private bool TryGetAvailableRecognizerLanguages(out IReadOnlyList<Language> availableLanguages)
         {
             try

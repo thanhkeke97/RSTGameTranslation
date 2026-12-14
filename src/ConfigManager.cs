@@ -463,7 +463,7 @@ namespace RSTGameTranslation
             _configValues[GEMINI_API_KEY] = "<your API key here>";
             _configValues[AUTO_SIZE_TEXT_BLOCKS] = "true";
             _configValues[CHATBOX_FONT_FAMILY] = "Segoe UI";
-            _configValues[CHATBOX_FONT_SIZE] = (15).ToString(CultureInfo.InvariantCulture);
+            _configValues[CHATBOX_FONT_SIZE] = (14).ToString(CultureInfo.InvariantCulture);
             _configValues[CHATBOX_FONT_COLOR] = "#FFFFFFFF";
             _configValues[CHATBOX_BACKGROUND_COLOR] = "#FF000000";
             _configValues[CHATBOX_LINES_OF_HISTORY] = (20).ToString(CultureInfo.InvariantCulture);
@@ -1686,6 +1686,7 @@ namespace RSTGameTranslation
         public void SetDarkModeEnabled(bool value)
         {
             SetValue(DARK_MODE, value ? "true" : "false");
+            SaveConfig();
         }
 
         // Get similary threshold
@@ -2675,7 +2676,7 @@ namespace RSTGameTranslation
         public int GetClipboardDebounceMs()
         {
             string value = GetValue(CLIPBOARD_AUTO_TRANSLATE_DEBOUNCE_MS, "300");
-            if (int.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out int clipboardDebounce) && clipboardDebounce >= 0 && clipboardDebounce <= 1)
+            if (int.TryParse(value, NumberStyles.Any, CultureInfo.InvariantCulture, out int clipboardDebounce) && clipboardDebounce >= 100 && clipboardDebounce <= 2000)
             {
                 return clipboardDebounce;
             }
@@ -4088,8 +4089,7 @@ namespace RSTGameTranslation
         public bool GetShowExcludeRegions()
         {
             string value = GetValue(SHOW_EXCLUDE_REGIONS, "true");
-            // return bool.TryParse(value, out bool result) && result;
-            return false;
+            return !bool.TryParse(value, out bool result) || result;
         }
 
         public void SetShowExcludeRegions(bool show)
