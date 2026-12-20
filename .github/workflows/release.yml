@@ -559,54 +559,115 @@ jobs:
             throw "Tag $($env:RELEASE_TAG) is missing for a tag-push release"
           }
 
-          # Read the release through the REST API so a network/auth/API error
-          # is not mistaken for a missing release and followed by a create.
-          function Get-ReleaseForTag {
-            param([switch]$AllowMissing)
+          # GET /releases/tags/{tag} only returns published releases. Use the
+          # list endpoint (which includes drafts for a token with push access)
+          # to find the exact release ID before deciding whether to create one.
+          function Invoke-GhApi {
+            param(
+              [string]$Endpoint,
+              [string[]]$ExtraArgs = @()
+            )
             $output = @()
             $exitCode = 1
             $previousErrorActionPreference = $ErrorActionPreference
             try {
               $ErrorActionPreference = 'Continue'
-              # Keep native stderr in the same output stream so a 404 can be
-              # distinguished from auth, network, and other API failures.
-              $output = @(gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>&1)
+              # Keep native stderr in the output so API failures cannot be
+              # mistaken for a missing release or a successful empty response.
+              $output = @(gh api $Endpoint @ExtraArgs 2>&1)
               $exitCode = $LASTEXITCODE
             } finally {
               $ErrorActionPreference = $previousErrorActionPreference
             }
-            if ($exitCode -ne 0) {
-              $errorText = ($output | Out-String)
-              if ($AllowMissing -and $errorText -match 'HTTP\s+404\b') {
-                return $null
+            return [pscustomobject]@{
+              Output = @($output | ForEach-Object { [string]$_ })
+              ExitCode = $exitCode
+            }
+          }
+
+          function Get-GhJson {
+            param($Result, [string]$Description)
+            if ($Result.ExitCode -ne 0) {
+              $errorText = ($Result.Output | Out-String)
+              throw "Could not $Description (exit $($Result.ExitCode)): $errorText"
+            }
+            $jsonText = ($Result.Output | ForEach-Object { [string]$_ }) -join "`n"
+            if ([string]::IsNullOrWhiteSpace($jsonText)) {
+              throw "GitHub API returned an empty response while trying to $Description"
+            }
+            try {
+              return ($jsonText | ConvertFrom-Json)
+            } catch {
+              throw "Could not parse GitHub API response while trying to $Description`: $($_.Exception.Message)"
+            }
+          }
+
+          function Get-ReleaseById {
+            param([string]$ReleaseId)
+            $result = Invoke-GhApi -Endpoint "repos/$env:REPOSITORY/releases/$ReleaseId"
+            return (Get-GhJson -Result $result -Description "read release $ReleaseId")
+          }
+
+          function Find-ReleaseForTag {
+            # The tag is validated as V<version> above, so it is safe to embed
+            # in this jq expression. Pagination is flattened by --jq.
+            $jqFilter = '.[] | select(.tag_name == "' + $env:RELEASE_TAG + '") | .id'
+            $result = Invoke-GhApi -Endpoint "repos/$env:REPOSITORY/releases?per_page=100" `
+              -ExtraArgs @('--paginate', '--jq', $jqFilter)
+            if ($result.ExitCode -ne 0) {
+              $errorText = ($result.Output | Out-String)
+              throw "Could not inspect releases for $($env:RELEASE_TAG) (exit $($result.ExitCode)): $errorText"
+            }
+            $ids = @($result.Output | ForEach-Object { $_.Trim() } |
+              Where-Object { $_ -match '^[0-9]+$' })
+            if ($ids.Count -gt 1) {
+              throw "Multiple releases found for $($env:RELEASE_TAG); refusing to choose one"
+            }
+            if ($ids.Count -eq 0) {
+              $nonEmptyOutput = @($result.Output | Where-Object {
+                -not [string]::IsNullOrWhiteSpace([string]$_)
+              })
+              if ($nonEmptyOutput.Count -ne 0) {
+                throw "Unexpected release lookup response for $($env:RELEASE_TAG): $($result.Output | Out-String)"
               }
-              throw "Could not inspect release $($env:RELEASE_TAG) (exit $exitCode): $errorText"
+              return $null
             }
-            $jsonText = ($output | ForEach-Object { [string]$_ }) -join "`n"
-            return ($jsonText | ConvertFrom-Json)
+            return (Get-ReleaseById $ids[0])
           }
 
-          # Inspect before writing. Never replace a published asset: an
-          # existing uploaded asset is reused, and a missing one is added
-          # without --clobber so a failed upload cannot delete the old file.
-          $releaseData = Get-ReleaseForTag -AllowMissing
+          $releaseData = Find-ReleaseForTag
           $releaseExists = $null -ne $releaseData
-          $releaseWasDraft = $releaseExists -and [bool]$releaseData.draft
-          $assets = @()
+          $releaseId = $null
+          $releaseWasDraft = $false
           if ($releaseExists) {
-            if (-not $tagExists) {
-              throw "Release $($env:RELEASE_TAG) exists but its tag is missing"
+            if ([string]$releaseData.tag_name -ne $env:RELEASE_TAG) {
+              throw "Release lookup returned unexpected tag $($releaseData.tag_name)"
             }
-            if ($null -ne $releaseData.assets) { $assets = @($releaseData.assets) }
+            if (-not $tagExists) {
+              throw "Release $($env:RELEASE_TAG) exists but its tag is missing; refusing to repair it automatically"
+            }
+            $releaseId = [string]$releaseData.id
+            if ($releaseId -notmatch '^[0-9]+$') {
+              throw "Release $($env:RELEASE_TAG) has an invalid ID"
+            }
+            $releaseWasDraft = [bool]$releaseData.draft
+          } elseif (-not $tagExists) {
+            # A draft created for a brand-new tag can temporarily be exposed as
+            # untagged-<hash>. Push the exact built commit as a lightweight tag
+            # first, without force, and only then create the draft release.
+            Assert-PublicVersionNotNewer
+            git push origin "${checkoutCommit}:refs/tags/$env:RELEASE_TAG"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not create tag $($env:RELEASE_TAG) at $checkoutCommit"
+            }
+            $tagExists = $true
+            $tagObjectSha = $checkoutCommit
+            $tagCommit = $checkoutCommit
           }
+
           $assetName = [System.IO.Path]::GetFileName($env:ZIP_NAME)
-          $existingAsset = $assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
-
-          # Check again after the release/tag inspection and immediately before
-          # the create/upload/publish mutations below.
-          Assert-PublicVersionNotNewer
-
           $downloadUrl = "https://github.com/$($env:REPOSITORY)/releases/download/$($env:RELEASE_TAG)/$assetName"
+
           function Assert-AssetIdentity {
             param($Asset)
 
@@ -652,49 +713,101 @@ jobs:
             Write-Host "Release asset $assetName matches the local ZIP after download verification"
           }
 
+          if (-not $releaseExists) {
+            # Check again immediately before creating the draft. The tag now
+            # exists, so the API cannot silently create an untagged release.
+            Assert-PublicVersionNotNewer
+            $createArgs = @(
+              '--method', 'POST',
+              '-f', "tag_name=$env:RELEASE_TAG",
+              '-f', "target_commitish=$checkoutCommit",
+              '-f', "name=RST $($env:RELEASE_TAG)",
+              '-F', 'draft=true',
+              '-F', 'generate_release_notes=true'
+            )
+            $createResult = Invoke-GhApi -Endpoint "repos/$env:REPOSITORY/releases" -ExtraArgs $createArgs
+            if ($createResult.ExitCode -ne 0) {
+              $errorText = ($createResult.Output | Out-String)
+              throw "Could not create draft release $($env:RELEASE_TAG) (exit $($createResult.ExitCode)): $errorText"
+            }
+            $releaseData = Get-GhJson -Result $createResult -Description "create draft release $($env:RELEASE_TAG)"
+            $releaseId = [string]$releaseData.id
+            if ($releaseId -notmatch '^[0-9]+$') {
+              throw "Created release $($env:RELEASE_TAG) has an invalid ID"
+            }
+            if ([string]$releaseData.tag_name -ne $env:RELEASE_TAG) {
+              throw "Created release has unexpected tag $($releaseData.tag_name); refusing to upload an asset"
+            }
+            if (-not [bool]$releaseData.draft) {
+              throw "Created release $($env:RELEASE_TAG) was not a draft; refusing to continue"
+            }
+            $releaseExists = $true
+            $releaseWasDraft = $true
+          }
+
+          # Inspect before writing. Never replace an existing asset: reuse it
+          # only when its size and SHA-256 match the newly built ZIP.
+          $assets = @()
+          if ($null -ne $releaseData.assets) { $assets = @($releaseData.assets) }
+          $existingAsset = $assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
           if ($null -ne $existingAsset) {
             Assert-AssetIdentity $existingAsset
             Write-Host "Release asset $assetName already exists and matches; leaving it unchanged"
           } else {
-            if (-not $releaseExists) {
-              $createArgs = @(
-                'release', 'create', $env:RELEASE_TAG,
-                '--title', "RST $($env:RELEASE_TAG)", '--generate-notes', '--draft'
-              )
-              if (-not $tagExists) {
-                # A manual branch dispatch must tag the exact commit that was
-                # built, never the mutable branch name. Tag-push releases have
-                # already required their tag to exist above.
-                $createArgs += @('--target', $env:BUILD_SHA)
-              }
-              & gh @createArgs
-              if ($LASTEXITCODE -ne 0) { throw "Could not create draft release $($env:RELEASE_TAG)" }
-              $releaseWasDraft = $true
+            # Check again immediately before uploading. Create the release
+            # without an asset first, leaving a retryable draft on failure.
+            Assert-PublicVersionNotNewer
+            $uploadUrl = [string]$releaseData.upload_url
+            if ([string]::IsNullOrWhiteSpace($uploadUrl)) {
+              throw "Release $($env:RELEASE_TAG) did not return an upload URL"
+            }
+            $templateIndex = $uploadUrl.IndexOf('{')
+            if ($templateIndex -ge 0) { $uploadUrl = $uploadUrl.Substring(0, $templateIndex) }
+            $uploadEndpoint = "${uploadUrl}?name=$assetName"
+            $uploadArgs = @(
+              '--method', 'POST',
+              '--input', $localZipPath,
+              '-H', 'Content-Type: application/zip'
+            )
+            $uploadResult = Invoke-GhApi -Endpoint $uploadEndpoint -ExtraArgs $uploadArgs
+            if ($uploadResult.ExitCode -ne 0) {
+              $errorText = ($uploadResult.Output | Out-String)
+              throw "Could not add missing asset $($env:ZIP_NAME) to release $releaseId (exit $($uploadResult.ExitCode)): $errorText"
             }
 
-            # Create the release without an asset first, then add only the
-            # missing asset. This leaves a retryable draft if upload fails.
-            gh release upload $env:RELEASE_TAG $env:ZIP_NAME
-            if ($LASTEXITCODE -ne 0) { throw "Could not add missing asset $($env:ZIP_NAME)" }
+            # Confirm the uploaded asset through the API by release ID before
+            # publishing a draft. Never resolve this operation through a tag.
+            $releaseData = Get-ReleaseById $releaseId
+            if ([string]$releaseData.tag_name -ne $env:RELEASE_TAG) {
+              throw "Release $releaseId changed to unexpected tag $($releaseData.tag_name)"
+            }
+            $asset = @($releaseData.assets) | Where-Object {
+              $_.name -eq $assetName -and $_.state -eq 'uploaded'
+            } | Select-Object -First 1
+            if (-not $asset) {
+              throw "Release asset $assetName is missing or has not finished uploading"
+            }
+            Assert-AssetIdentity $asset
           }
-
-          # Confirm the uploaded asset through the API before publishing a draft.
-          $releaseData = Get-ReleaseForTag
-          if ($null -eq $releaseData) { throw "Release $($env:RELEASE_TAG) disappeared during upload" }
-          $asset = @($releaseData.assets) | Where-Object {
-            $_.name -eq $assetName -and $_.state -eq 'uploaded'
-          } | Select-Object -First 1
-          if (-not $asset) {
-            throw "Release asset $assetName is missing or has not finished uploading"
-          }
-          Assert-AssetIdentity $asset
 
           # A new release and an existing draft become public only after the
           # asset is present. Existing published releases are left published.
           if ($releaseWasDraft) {
             Assert-PublicVersionNotNewer
-            gh release edit $env:RELEASE_TAG --draft=false --latest
-            if ($LASTEXITCODE -ne 0) { throw "Could not publish release $($env:RELEASE_TAG)" }
+            $publishArgs = @(
+              '--method', 'PATCH',
+              '-F', 'draft=false',
+              '-f', 'make_latest=true'
+            )
+            $publishResult = Invoke-GhApi -Endpoint "repos/$env:REPOSITORY/releases/$releaseId" -ExtraArgs $publishArgs
+            if ($publishResult.ExitCode -ne 0) {
+              $errorText = ($publishResult.Output | Out-String)
+              throw "Could not publish release $($env:RELEASE_TAG) (exit $($publishResult.ExitCode)): $errorText"
+            }
+            $publishedRelease = Get-GhJson -Result $publishResult -Description "publish release $releaseId"
+            if ([bool]$publishedRelease.draft -or [string]$publishedRelease.tag_name -ne $env:RELEASE_TAG) {
+              throw "Published release $releaseId did not retain the expected tag and published state"
+            }
           }
 
           # Verify the same public URL used by SplashManager before the publish
