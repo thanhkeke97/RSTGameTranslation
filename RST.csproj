@@ -32,9 +32,9 @@
 
     <!-- Assembly metadata — helps AV heuristics identify the binary as legitimate -->
     <!-- Keep in sync with SplashManager.CurrentVersion and MakeReleaseZip.bat APP_VERSION -->
-    <Version>6.3.0</Version>
-    <FileVersion>6.3.0.0</FileVersion>
-    <AssemblyVersion>6.3.0.0</AssemblyVersion>
+    <Version>6.4.0</Version>
+    <FileVersion>6.4.0.0</FileVersion>
+    <AssemblyVersion>6.4.0.0</AssemblyVersion>
     <Company>RSTGameTranslation</Company>
     <Product>RST Game Translation</Product>
     <Authors>RSTGameTranslation</Authors>
