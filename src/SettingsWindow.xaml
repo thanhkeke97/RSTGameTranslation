@@ -581,9 +581,19 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="customApiModelTextBox" Grid.Column="0"
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBox x:Name="customApiModelTextBox" Grid.Row="0" Grid.Column="0"
                                             VerticalAlignment="Top" Margin="0,0,0,2" LostFocus="CustomApiModelTextBox_LostFocus"
                                             TextChanged="CustomApiModelTextBox_TextChanged"/>
+                                    <CheckBox x:Name="customApiThinkingCheckBox" Grid.Row="1" Grid.Column="0"
+                                              Content="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Chk_CustomApiThinking]}"
+                                              ToolTip="{Binding Source={x:Static local:LocalizationManager.Instance}, Path=Strings[Tip_CustomApiThinking]}"
+                                              IsThreeState="True"
+                                              Checked="CustomApiThinkingCheckBox_CheckedChanged" Unchecked="CustomApiThinkingCheckBox_CheckedChanged"
+                                              Indeterminate="CustomApiThinkingCheckBox_CheckedChanged"/>
                                 </Grid>
 
                                 <!-- Custom API Note - Only visible when Custom API is selected -->

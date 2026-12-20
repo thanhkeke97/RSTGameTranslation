@@ -443,6 +443,8 @@
   "Msg_CustomApiErrorStatus": "Lỗi API Custom: {0}\n{1}\n\nVui lòng kiểm tra API key và cài đặt.",
   "Msg_CustomApiUrlNotFound": "Custom API trả về HTTP {0} (không tìm thấy) cho:\n{1}\n\nHãy kiểm tra API URL. Bạn có thể nhập URL gốc của nhà cung cấp (ví dụ https://api.deepseek.com hoặc https://api.openai.com/v1) hoặc địa chỉ đầy đủ kết thúc bằng /chat/completions.",
   "Tip_CustomApiUrl": "URL gốc tương thích OpenAI của nhà cung cấp (ví dụ https://api.deepseek.com, https://api.openai.com/v1) hoặc địa chỉ đầy đủ kết thúc bằng /chat/completions.",
+  "Chk_CustomApiThinking": "Chế độ suy nghĩ (bấm để chuyển: mặc định server / bật / tắt)",
+  "Tip_CustomApiThinking": "Mặc định server bỏ qua chat_template_kwargs. Bật gửi enable_thinking=true; Tắt gửi enable_thinking=false. Mỗi endpoint hỗ trợ khác nhau; một số server có thể từ chối field này.",
   "Msg_CustomApiUrlExample": "Ví dụ: https://api.deepseek.com hoặc https://api.openai.com/v1",
   "Msg_CustomApiSendsTo": "Sẽ gửi tới: {0}",
   "Lbl_TranslateAfterSelectArea": "Dịch ngay sau khi chọn vùng:",

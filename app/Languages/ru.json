@@ -449,6 +449,8 @@
   "Msg_CustomApiErrorStatus": "Ошибка API Custom: {0}\\n{1}\\n\\nПожалуйста, проверьте API ключ и настройки.",
   "Msg_CustomApiUrlNotFound": "Custom API вернул HTTP {0} (не найдено) для:\n{1}\n\nПроверьте API URL. Можно указать базовый URL провайдера (например, https://api.deepseek.com или https://api.openai.com/v1) или полный адрес, оканчивающийся на /chat/completions.",
   "Tip_CustomApiUrl": "Базовый OpenAI-совместимый URL провайдера (например, https://api.deepseek.com, https://api.openai.com/v1) или полный адрес, оканчивающийся на /chat/completions.",
+  "Chk_CustomApiThinking": "Режим размышления (нажмите для переключения: по умолчанию сервера / вкл. / выкл.)",
+  "Tip_CustomApiThinking": "По умолчанию сервер не отправляет chat_template_kwargs. Вкл. отправляет enable_thinking=true; выкл. — enable_thinking=false. Поддержка зависит от конечной точки; некоторые серверы могут отклонять это поле.",
   "Msg_CustomApiUrlExample": "Пример: https://api.deepseek.com или https://api.openai.com/v1",
   "Msg_CustomApiSendsTo": "Запросы отправляются на: {0}",
   "Lbl_TranslateAfterSelectArea": "Переводить сразу после выбора области:",

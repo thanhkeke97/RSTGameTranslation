@@ -449,6 +449,8 @@
   "Msg_CustomApiErrorStatus": "Custom APIエラー: {0}\\n{1}\\n\\nAPIキーと設定を確認してください。",
   "Msg_CustomApiUrlNotFound": "Custom API が次の URL に対して HTTP {0}（見つかりません）を返しました:\n{1}\n\nAPI URL を確認してください。プロバイダーのベース URL（例: https://api.deepseek.com、https://api.openai.com/v1）か、/chat/completions で終わる完全なエンドポイントを入力できます。",
   "Tip_CustomApiUrl": "プロバイダーの OpenAI 互換ベース URL（例: https://api.deepseek.com、https://api.openai.com/v1）、または /chat/completions で終わる完全なエンドポイント。",
+  "Chk_CustomApiThinking": "思考モード（クリックで切り替え：サーバー既定 / オン / オフ）",
+  "Tip_CustomApiThinking": "サーバー既定では chat_template_kwargs を送信しません。オンは enable_thinking=true、オフは enable_thinking=false を送信します。エンドポイントによってサポートが異なり、このフィールドを拒否するサーバーもあります。",
   "Msg_CustomApiUrlExample": "例: https://api.deepseek.com または https://api.openai.com/v1",
   "Msg_CustomApiSendsTo": "送信先: {0}",
   "Lbl_TranslateAfterSelectArea": "範囲選択後すぐに翻訳:",

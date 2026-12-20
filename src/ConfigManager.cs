@@ -73,6 +73,7 @@ namespace RSTGameTranslation
         public const string CUSTOM_API_KEY = "custom_api_key";
         public const string CUSTOM_API_URL = "custom_api_url";
         public const string CUSTOM_API_MODEL = "custom_api_model";
+        public const string CUSTOM_API_THINKING = "custom_api_thinking";
         public const string MISTRAL_API_KEY = "mistral_api_key";
         public const string MISTRAL_MODEL = "mistral_model";
         public const string GROQ_API_KEY = "groq_api_key";
@@ -569,6 +570,7 @@ namespace RSTGameTranslation
             _configValues[CUSTOM_API_KEY] = "";
             _configValues[CUSTOM_API_URL] = "";
             _configValues[CUSTOM_API_MODEL] = "";
+            _configValues[CUSTOM_API_THINKING] = "default";
             _configValues[HOT_KEY_ENABLE] = "true";
             _configValues[AUDIO_PROCESSING_MODEL] = "ggml-tiny";
             _configValues[FUNASR_MODEL] = "";
@@ -1736,6 +1738,31 @@ namespace RSTGameTranslation
         public void SetCustomApiModel(string model)
         {
             _configValues[CUSTOM_API_MODEL] = model;
+            SaveConfig();
+        }
+
+        // Null means server default; true/false explicitly override chat_template_kwargs.enable_thinking.
+        public bool? GetCustomApiThinking()
+        {
+            string value = GetValue(CUSTOM_API_THINKING, "default");
+
+            if (value.Equals("true", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (value.Equals("false", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return null;
+        }
+
+        public void SetCustomApiThinking(bool? enabled)
+        {
+            _configValues[CUSTOM_API_THINKING] = enabled switch
+            {
+                true => "true",
+                false => "false",
+                null => "default"
+            };
             SaveConfig();
         }
 

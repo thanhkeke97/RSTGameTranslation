@@ -67,10 +67,10 @@ namespace RSTGameTranslation
                 // Get model from config
                 string model = ConfigManager.Instance.GetCustomApiModel();
 
-                var requestContent = new
+                var requestContent = new Dictionary<string, object>
                 {
-                    model = model,
-                    messages = new[]
+                    ["model"] = model,
+                    ["messages"] = new[]
                     {
                         new
                         {
@@ -79,6 +79,17 @@ namespace RSTGameTranslation
                         }
                     }
                 };
+
+                // Null means server default: omit the field so existing endpoints keep their behavior.
+                // Explicit true/false values are sent so users can enable or disable thinking.
+                bool? thinking = ConfigManager.Instance.GetCustomApiThinking();
+                if (thinking.HasValue)
+                {
+                    requestContent["chat_template_kwargs"] = new Dictionary<string, object>
+                    {
+                        ["enable_thinking"] = thinking.Value
+                    };
+                }
 
                 var jsonOptions = new JsonSerializerOptions
                 {

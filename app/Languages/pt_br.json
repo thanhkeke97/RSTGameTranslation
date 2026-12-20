@@ -442,6 +442,8 @@
   "Msg_CustomApiErrorStatus": "Erro de API personalizada: {0}\n{1}\n\nVerifique sua chave de API e configurações.",
   "Msg_CustomApiUrlNotFound": "A Custom API retornou HTTP {0} (não encontrado) para:\n{1}\n\nVerifique a URL da API. Você pode informar a URL base do provedor (por exemplo https://api.deepseek.com ou https://api.openai.com/v1) ou o endereço completo terminando em /chat/completions.",
   "Tip_CustomApiUrl": "URL base compatível com OpenAI do provedor (ex.: https://api.deepseek.com, https://api.openai.com/v1) ou o endereço completo terminando em /chat/completions.",
+  "Chk_CustomApiThinking": "Modo de raciocínio (clique para alternar: padrão do servidor / ativado / desativado)",
+  "Tip_CustomApiThinking": "O padrão do servidor omite chat_template_kwargs. Ativado envia enable_thinking=true; desativado envia enable_thinking=false. O suporte varia entre endpoints; alguns servidores podem rejeitar este campo.",
   "Msg_CustomApiUrlExample": "Exemplo: https://api.deepseek.com ou https://api.openai.com/v1",
   "Msg_CustomApiSendsTo": "As solicitações vão para: {0}",
   "Lbl_TranslateAfterSelectArea": "Traduzir após selecionar área:",

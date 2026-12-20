@@ -2657,6 +2657,15 @@ namespace RSTGameTranslation
                     customApiModelTextBox.TextChanged += CustomApiModelTextBox_TextChanged;
                     customApiUrlTextBox.LostFocus += CustomApiUrlTextBox_LostFocus;
 
+                    // Do not save or retranslate when programmatically loading the saved value.
+                    customApiThinkingCheckBox.Checked -= CustomApiThinkingCheckBox_CheckedChanged;
+                    customApiThinkingCheckBox.Unchecked -= CustomApiThinkingCheckBox_CheckedChanged;
+                    customApiThinkingCheckBox.Indeterminate -= CustomApiThinkingCheckBox_CheckedChanged;
+                    customApiThinkingCheckBox.IsChecked = ConfigManager.Instance.GetCustomApiThinking();
+                    customApiThinkingCheckBox.Checked += CustomApiThinkingCheckBox_CheckedChanged;
+                    customApiThinkingCheckBox.Unchecked += CustomApiThinkingCheckBox_CheckedChanged;
+                    customApiThinkingCheckBox.Indeterminate += CustomApiThinkingCheckBox_CheckedChanged;
+
                 }
                 else if (isMistralSelected)
                 {
@@ -3381,6 +3390,32 @@ namespace RSTGameTranslation
             catch (Exception ex)
             {
                 Console.WriteLine($"Error updating Custom API URL: {ex.Message}");
+            }
+        }
+
+        private void CustomApiThinkingCheckBox_CheckedChanged(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // Skip if initializing
+                if (_isInitializing)
+                    return;
+
+                bool? enabled = customApiThinkingCheckBox.IsChecked;
+                ConfigManager.Instance.SetCustomApiThinking(enabled);
+                string state = enabled.HasValue ? (enabled.Value ? "enabled" : "disabled") : "server default";
+                Console.WriteLine($"Custom API thinking {state}");
+
+                // Trigger retranslation so the new setting applies to what is on screen
+                if (ConfigManager.Instance.GetCurrentTranslationService() == "Custom API")
+                {
+                    Logic.Instance.ResetHash();
+                    Logic.Instance.ClearAllTextObjects();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error updating Custom API thinking setting: {ex.Message}");
             }
         }
 
