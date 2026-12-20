@@ -2,6 +2,18 @@ name: Build & Release RST
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'V*'
+
+permissions:
+  contents: read
+
+# Serialize releases and metadata publication so an older release cannot
+# overwrite the version checker of a newer one.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -18,55 +30,63 @@ jobs:
       - name: Install Windows SDK with UAP
         shell: powershell
         run: |
-          $sdkUrl = "https://go.microsoft.com/fwlink/?linkid=2120843"
+          $ErrorActionPreference = 'Stop'
+          $sdkUrl = 'https://go.microsoft.com/fwlink/?linkid=2120843'
           $installerPath = "$env:TEMP\winsdksetup.exe"
-          Write-Host "Downloading Windows SDK..."
+          Write-Host 'Downloading Windows SDK...'
           Invoke-WebRequest -Uri $sdkUrl -OutFile $installerPath
-          Write-Host "Installing Windows SDK (this may take a few minutes)..."
-          Start-Process -FilePath $installerPath -ArgumentList "/features OptionId.UWPCpp /quiet /norestart" -Wait
-          Write-Host "Windows SDK installation completed."
+          Write-Host 'Installing Windows SDK (this may take a few minutes)...'
+          $process = Start-Process -FilePath $installerPath -ArgumentList '/features OptionId.UWPCpp /quiet /norestart' -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Windows SDK installer failed with exit code $($process.ExitCode)"
+          }
+          Write-Host 'Windows SDK installation completed.'
 
-      - name: Setup Node.js (for version script)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18
-
-      - name: Run Update Version Script
-        run: node update-version.js
-
-      # PublishSingleFile intentionally NOT set: single-file bundles the
-      # Microsoft.ML.OnnxRuntime wrapper into rst.exe and breaks native loader
-      # paths (crash on first launch with tts_service=Supertonic).
+      # PublishSingleFile intentionally remains disabled: single-file bundles
+      # the Microsoft.ML.OnnxRuntime wrapper and breaks native loader paths.
       - name: Publish .NET App
         run: dotnet publish RST.csproj -c Release -r win-x64 --self-contained true
 
-      - name: Collect exe for signing
+      - name: Validate publish output
         shell: powershell
         run: |
-          New-Item -ItemType Directory -Force -Path collect
-          $exe = Get-ChildItem -Path "app\win-x64\publish" -Filter "rst.exe" -Recurse | Select-Object -First 1
-          if ($exe) {
-            Copy-Item $exe.FullName -Destination collect/
-            Write-Host "Collected $($exe.Name) for signing"
-          } else {
-            Write-Host "ERROR: rst.exe not found in publish output"
-            exit 1
+          $ErrorActionPreference = 'Stop'
+          $publishDir = 'app\win-x64\publish'
+          if (-not (Test-Path $publishDir)) {
+            throw "Publish output not found at $publishDir"
           }
+          $exe = @(Get-ChildItem -Path $publishDir -Filter 'rst.exe' -File)
+          if ($exe.Count -ne 1) {
+            throw "Expected exactly one rst.exe in $publishDir, found $($exe.Count)"
+          }
+          New-Item -ItemType Directory -Force -Path collect | Out-Null
+          Copy-Item $exe[0].FullName -Destination collect\ -Force
+
+      # Package the exact output produced here. The package job must not
+      # publish a second time and accidentally use different binaries.
+      - name: Upload publish output
+        uses: actions/upload-artifact@v4
+        with:
+          name: publish_output
+          path: app/win-x64/publish/*
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Upload exe artifact for signing
-        id: upload-exe
         uses: actions/upload-artifact@v4
         with:
           name: exe_to_sign
           path: collect/*
           retention-days: 1
+          if-no-files-found: error
 
   sign:
     runs-on: windows-latest
     needs: [build]
     environment: sign_path
     permissions:
-      contents: write
+      actions: read
+      contents: read
       id-token: write
     steps:
       - name: Download exe artifact
@@ -82,6 +102,7 @@ jobs:
           name: exe_for_signpath
           path: exe_to_sign/*
           retention-days: 1
+          if-no-files-found: error
 
       - name: Submit signing request to SignPath
         uses: signpath/github-action-submit-signing-request@v2
@@ -102,41 +123,28 @@ jobs:
           name: signed_exe
           path: signed_exe/*
           retention-days: 1
+          if-no-files-found: error
 
   package:
     runs-on: windows-latest
     needs: [build, sign]
+    permissions:
+      actions: read
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      zip_sha256: ${{ steps.zip_identity.outputs.zip_sha256 }}
+      zip_size: ${{ steps.zip_identity.outputs.zip_size }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup .NET 9
-        uses: actions/setup-dotnet@v4
+      - name: Download publish output
+        uses: actions/download-artifact@v4
         with:
-          dotnet-version: 9.0.x
-
-      - name: Install Windows SDK with UAP
-        shell: powershell
-        run: |
-          $sdkUrl = "https://go.microsoft.com/fwlink/?linkid=2120843"
-          $installerPath = "$env:TEMP\winsdksetup.exe"
-          Write-Host "Downloading Windows SDK..."
-          Invoke-WebRequest -Uri $sdkUrl -OutFile $installerPath
-          Write-Host "Installing Windows SDK (this may take a few minutes)..."
-          Start-Process -FilePath $installerPath -ArgumentList "/features OptionId.UWPCpp /quiet /norestart" -Wait
-          Write-Host "Windows SDK installation completed."
-
-      - name: Setup Node.js (for version script)
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18
-
-      - name: Run Update Version Script
-        run: node update-version.js
-
-      # Must match the build job: no PublishSingleFile (see comment there).
-      - name: Publish .NET App
-        run: dotnet publish RST.csproj -c Release -r win-x64 --self-contained true
+          name: publish_output
+          path: publish_output
 
       - name: Download signed exe
         uses: actions/download-artifact@v4
@@ -144,87 +152,730 @@ jobs:
           name: signed_exe
           path: signed_exe
 
+      - name: Determine and validate release version
+        id: version
+        shell: powershell
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # The application/release script is the input to a release. The public
+          # version checker is only a guard here; it is published after the
+          # release asset has been uploaded and verified.
+          $batText = Get-Content -LiteralPath 'MakeReleaseZip.bat' -Raw
+          $batMatch = [regex]::Match($batText, '(?im)^\s*SET\s+APP_VERSION=([0-9]+(?:\.[0-9]+)?)\s*$')
+          if (-not $batMatch.Success) {
+            throw 'Could not read APP_VERSION from MakeReleaseZip.bat'
+          }
+          $version = $batMatch.Groups[1].Value
+          if ($version -notmatch '^[0-9]+\.[0-9]{1,2}$') {
+            throw "Unsupported release version format: $version"
+          }
+
+          # CurrentVersion is a double and FormatVersion uses 0.0#. Reject
+          # values such as 6.30 that would produce a different tag in the app.
+          $canonicalVersion = ([double]::Parse($version, [System.Globalization.CultureInfo]::InvariantCulture)).ToString(
+            '0.0#', [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($canonicalVersion -ne $version) {
+            throw "Release version $version is not canonical; use $canonicalVersion"
+          }
+
+          if ($env:EVENT_NAME -eq 'push' -and $env:REF_TYPE -ne 'tag') {
+            throw 'Tag releases must be triggered by a tag push'
+          }
+          if ($env:REF_TYPE -eq 'tag') {
+            if ($env:REF_NAME -notmatch '^V[0-9]+\.[0-9]{1,2}$') {
+              throw "Release tag has an invalid format: $($env:REF_NAME)"
+            }
+            if ($env:REF_NAME -ne "V$version") {
+              throw "Tag $($env:REF_NAME) does not match application version V$version"
+            }
+          }
+          if ($env:EVENT_NAME -eq 'workflow_dispatch' -and
+              ($env:REF_TYPE -ne 'branch' -or $env:REF_NAME -ne 'main')) {
+            throw 'Manual releases can only be dispatched from main'
+          }
+          if ($env:EVENT_NAME -ne 'push' -and $env:EVENT_NAME -ne 'workflow_dispatch') {
+            throw "Unsupported release event: $($env:EVENT_NAME)"
+          }
+
+          # Read the authoritative checker from main, not from a potentially
+          # stale tag/branch checkout. This is a guard, not the release input.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch main for release validation' }
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $checkoutLines = @(git rev-parse HEAD)
+            if ($LASTEXITCODE -ne 0 -or $checkoutLines.Count -ne 1) {
+              throw 'Could not resolve the manual release commit'
+            }
+            $mainLines = @(git rev-parse origin/main)
+            if ($LASTEXITCODE -ne 0 -or $mainLines.Count -ne 1) {
+              throw 'Could not resolve origin/main for manual release validation'
+            }
+            $checkoutCommit = $checkoutLines[0].Trim()
+            $mainCommit = $mainLines[0].Trim()
+            if ($checkoutCommit -ne $mainCommit -or $env:BUILD_SHA -ne $checkoutCommit) {
+              throw "Manual release commit $checkoutCommit does not match origin/main $mainCommit"
+            }
+          }
+          $jsonText = (git show origin/main:media/latest_version_checker.json) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the public version checker from main' }
+          $jsonMatch = [regex]::Match($jsonText, '"latest_version"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)"?')
+          if (-not $jsonMatch.Success) {
+            throw 'Could not read latest_version from main'
+          }
+          $publicVersion = [double]::Parse($jsonMatch.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+          $releaseVersionNumber = [double]::Parse($version, [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($publicVersion -gt $releaseVersionNumber) {
+            throw "Public main version $publicVersion is newer than requested release $version"
+          }
+
+          # Keep the binary, assembly and package script versions synchronized.
+          $projectText = Get-Content -LiteralPath 'RST.csproj' -Raw
+          $projectMatch = [regex]::Match($projectText, '<Version>([0-9]+(?:\.[0-9]+){1,2})</Version>')
+          if (-not $projectMatch.Success) {
+            throw 'Could not read Version from RST.csproj'
+          }
+          $versionParts = $version.Split('.')
+          $expectedProjectVersion = "$($versionParts[0]).$($versionParts[1]).0"
+          if ($projectMatch.Groups[1].Value -ne $expectedProjectVersion) {
+            throw "RST.csproj Version $($projectMatch.Groups[1].Value) does not match $expectedProjectVersion"
+          }
+
+          $splashText = Get-Content -LiteralPath 'src\SplashManager.cs' -Raw
+          $splashMatch = [regex]::Match($splashText, 'CurrentVersion\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*;')
+          if (-not $splashMatch.Success -or $splashMatch.Groups[1].Value -ne $version) {
+            throw "SplashManager.CurrentVersion does not match $version"
+          }
+
+          $zipName = "RSTGameTranslation_v$version.zip"
+          $tag = "V$version"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Validated release version $version and tag $tag"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Update release documentation version
+        run: node update-version.js "${{ steps.version.outputs.version }}"
+
       - name: Prepare Release Folder Structure
         shell: powershell
         run: |
-          $releaseDir = "RSTGameTranslation"
+          $ErrorActionPreference = 'Stop'
+          $releaseDir = 'release_staging\RSTGameTranslation'
+          $publishDir = 'publish_output'
 
-          New-Item -ItemType Directory -Force -Path $releaseDir
-          $dirs = @(
-              "AudioModel",
-              "Supertonic",
-              "Languages"
+          if (-not (Test-Path $publishDir)) {
+            throw "Downloaded publish output not found at $publishDir"
+          }
+
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+          foreach ($d in @('AudioModel', 'Supertonic', 'Languages')) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $releaseDir $d) | Out-Null
+          }
+
+          # Copy the exact publish output, excluding the unsigned executable.
+          Get-ChildItem -LiteralPath $publishDir -Force | Where-Object { $_.Name -ne 'rst.exe' } |
+            Copy-Item -Destination $releaseDir -Recurse -Force
+
+          $signedExes = @(Get-ChildItem -Path signed_exe -Filter 'rst.exe' -Recurse -File)
+          if ($signedExes.Count -ne 1) {
+            throw "Expected exactly one signed rst.exe, found $($signedExes.Count)"
+          }
+          Copy-Item $signedExes[0].FullName -Destination (Join-Path $releaseDir 'rst.exe') -Force
+
+          if (-not (Test-Path 'README.md')) { throw 'README.md not found' }
+          Copy-Item 'README.md' -Destination $releaseDir -Force
+
+          if (-not (Test-Path 'app\OneOcr')) { throw 'app\OneOcr not found' }
+          Copy-Item 'app\OneOcr\*' -Destination $releaseDir -Recurse -Force
+
+          # Keep the published ONNX Runtime next to rst.exe and remove import
+          # libraries, matching MakeReleaseZip.bat.
+          foreach ($dll in @('onnxruntime.dll', 'onnxruntime_providers_shared.dll')) {
+            $src = Join-Path $publishDir $dll
+            if (-not (Test-Path $src)) { throw "Required published file not found: $src" }
+            Copy-Item $src -Destination (Join-Path $releaseDir $dll) -Force
+          }
+          Get-ChildItem -Path $releaseDir -Filter 'onnxruntime*.lib' -File |
+            Remove-Item -Force
+
+          # Only the tiny model is bundled. Other models are downloaded by the
+          # app on demand; never include local, untracked model artifacts.
+          $modelDest = Join-Path $releaseDir 'AudioModel\ggml-tiny.bin'
+          if (Test-Path 'app\AudioModel\ggml-tiny.bin') {
+            Copy-Item 'app\AudioModel\ggml-tiny.bin' -Destination $modelDest -Force
+          } else {
+            $modelUrl = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true'
+            Write-Host 'Downloading Audio Model from HuggingFace...'
+            Invoke-WebRequest -Uri $modelUrl -OutFile $modelDest
+          }
+          if (-not (Test-Path $modelDest)) { throw 'ggml-tiny.bin was not packaged' }
+
+          if (-not (Test-Path 'app\Languages')) { throw 'app\Languages not found' }
+          Copy-Item 'app\Languages\*' -Destination (Join-Path $releaseDir 'Languages') -Recurse -Force
+
+          # Do not let an accidental publish-output/content file add another
+          # audio model or a local FunASR directory to the release.
+          $modelDestFull = [System.IO.Path]::GetFullPath($modelDest)
+          $unexpectedAudioFiles = @(
+            Get-ChildItem -LiteralPath (Join-Path $releaseDir 'AudioModel') -Recurse -File | Where-Object {
+              $_.FullName -ne $modelDestFull
+            }
           )
-          foreach ($d in $dirs) { New-Item -ItemType Directory -Force -Path "$releaseDir\$d" }
-
-          # Copy file build chính (trừ rst.exe)
-          if (Test-Path "app\win-x64\publish") {
-              Get-ChildItem "app\win-x64\publish\*" | Where-Object { $_.Name -ne "rst.exe" } | Copy-Item -Destination $releaseDir -Recurse -Force
-          } else {
-              Write-Host "ERROR: Build output not found at app\win-x64\publish"
-              exit 1
+          $unexpectedModels = @(
+            Get-ChildItem -LiteralPath $releaseDir -Recurse -File | Where-Object {
+              $_.Name -like 'ggml-*.bin' -and $_.Name -ne 'ggml-tiny.bin'
+            }
+          )
+          $funAsrDirs = @(Get-ChildItem -LiteralPath $releaseDir -Recurse -Directory -Filter 'FunASR')
+          if ($unexpectedAudioFiles.Count -ne 0 -or $unexpectedModels.Count -ne 0 -or $funAsrDirs.Count -ne 0) {
+            throw 'Release contains an unexpected audio model or FunASR directory'
           }
 
-          # Copy signed rst.exe
-          $signedExe = Get-ChildItem -Path signed_exe -Filter "rst.exe" -Recurse | Select-Object -First 1
-          if ($signedExe) {
-              Copy-Item $signedExe.FullName -Destination $releaseDir -Force
-              Write-Host "Copied signed rst.exe to release folder"
-          } else {
-              Write-Host "ERROR: Signed rst.exe not found"
-              exit 1
-          }
+          Write-Host '=== Release folder contents ==='
+          Get-ChildItem -Path $releaseDir -Recurse -File | Select-Object FullName
 
-          # README
-          if (Test-Path "README.md") { Copy-Item "README.md" -Destination $releaseDir }
-
-          # OneOcr
-          if (Test-Path "app\OneOcr") {
-              Copy-Item "app\OneOcr\*" -Destination $releaseDir -ErrorAction SilentlyContinue
-          }
-
-          # Keep the published ONNX Runtime next to rst.exe (oneocr.dll needs it)
-          # and drop import libraries, matching MakeReleaseZip.bat
-          foreach ($dll in @("onnxruntime.dll", "onnxruntime_providers_shared.dll")) {
-              $src = "app\win-x64\publish\$dll"
-              if (Test-Path $src) { Copy-Item $src -Destination $releaseDir -Force }
-          }
-          Get-ChildItem -Path $releaseDir -Filter "onnxruntime*.lib" | Remove-Item -Force -ErrorAction SilentlyContinue
-
-          # Audio Model - prefer repo copy, fall back to HuggingFace download
-          $modelDest = "$releaseDir\AudioModel\ggml-tiny.bin"
-          if (Test-Path "app\AudioModel\ggml-tiny.bin") {
-              Copy-Item "app\AudioModel\ggml-tiny.bin" -Destination $modelDest
-              Write-Host "Copied ggml-tiny.bin from app\AudioModel"
-          } else {
-              $modelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true"
-              Write-Host "Downloading Audio Model from HuggingFace..."
-              Invoke-WebRequest -Uri $modelUrl -OutFile $modelDest
-          }
-
-          # Languages
-          if (Test-Path "app\Languages") {
-              Copy-Item "app\Languages\*" -Destination "$releaseDir\Languages" -Recurse -ErrorAction SilentlyContinue
-          } else {
-              Write-Host "Warning: Languages folder not found. Skipping."
-          }
-
-          Write-Host "=== Release folder contents ==="
-          Get-ChildItem -Path $releaseDir -Recurse | Select-Object FullName
-
-      - name: Get Version
-        id: version
+      - name: Create release zip
         shell: powershell
         run: |
-          $version = (Get-Content "MakeReleaseZip.bat" | Select-String "SET APP_VERSION=([0-9.]+)").Matches[0].Groups[1].Value
-          "value=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $ErrorActionPreference = 'Stop'
+          $zipName = '${{ steps.version.outputs.zip_name }}'
+          if (-not $zipName) { throw 'Release zip name is missing' }
+          if (Test-Path $zipName) { Remove-Item -LiteralPath $zipName -Force }
 
-      # Upload the release folder directly. GitHub wraps the artifact in a
-      # single zip named after the artifact, so no Compress-Archive step is
-      # needed (zipping first would result in a zip inside a zip).
-      - name: Upload Artifact
+          # release_staging contains exactly one top-level directory,
+          # RSTGameTranslation, matching MakeReleaseZip.bat. Create entries
+          # explicitly so Windows PowerShell does not write backslashes into
+          # zip entry names.
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $stagingRoot = Join-Path $PWD 'release_staging'
+          $zipPath = Join-Path $PWD $zipName
+          $fileStream = [System.IO.File]::Create($zipPath)
+          try {
+            $archive = [System.IO.Compression.ZipArchive]::new(
+              $fileStream, [System.IO.Compression.ZipArchiveMode]::Create)
+            try {
+              $items = @(Get-ChildItem -LiteralPath $stagingRoot -Force -Recurse)
+              foreach ($item in $items) {
+                $relativePath = $item.FullName.Substring($stagingRoot.Length).TrimStart([char[]]@('\', '/'))
+                $entryName = $relativePath.Replace('\', '/')
+                if ($item.PSIsContainer) {
+                  [void]$archive.CreateEntry($entryName.TrimEnd('/') + '/')
+                } else {
+                  [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                    $archive, $item.FullName, $entryName,
+                    [System.IO.Compression.CompressionLevel]::Optimal)
+                }
+              }
+            } finally {
+              $archive.Dispose()
+            }
+          } finally {
+            $fileStream.Dispose()
+          }
+          if (-not (Test-Path $zipPath)) { throw "Failed to create $zipName" }
+
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $entryNames = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+            $invalidEntries = @($entryNames | Where-Object {
+              $_ -ne '' -and
+              $_ -ne 'RSTGameTranslation' -and
+              $_ -notlike 'RSTGameTranslation/*'
+            })
+            if ($invalidEntries.Count -ne 0) {
+              throw "Zip contains entries outside RSTGameTranslation: $($invalidEntries -join ', ')"
+            }
+            $exeEntries = @($entryNames | Where-Object { $_ -eq 'RSTGameTranslation/rst.exe' })
+            if ($exeEntries.Count -ne 1) {
+              throw 'Zip does not contain exactly one RSTGameTranslation/rst.exe entry'
+            }
+          } finally {
+            $archive.Dispose()
+          }
+          Write-Host "Created and validated $zipName"
+
+      - name: Record release zip identity
+        id: zip_identity
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zipName = '${{ steps.version.outputs.zip_name }}'
+          $zipPath = Join-Path $PWD $zipName
+          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+            throw "Release zip not found: $zipPath"
+          }
+          $zipItem = Get-Item -LiteralPath $zipPath -Force
+          if ($zipItem.Length -le 0) { throw 'Release zip is empty' }
+          $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "zip_sha256=$zipHash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_size=$($zipItem.Length)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Release zip SHA-256: $zipHash ($($zipItem.Length) bytes)"
+
+      - name: Upload release zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RSTGameTranslation_v${{ steps.version.outputs.value }}
-          path: RSTGameTranslation
+          name: RSTGameTranslation_v${{ steps.version.outputs.version }}
+          path: ${{ steps.version.outputs.zip_name }}
           compression-level: 0
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          ZIP_NAME: ${{ steps.version.outputs.zip_name }}
+          ZIP_SHA256: ${{ steps.zip_identity.outputs.zip_sha256 }}
+          ZIP_SIZE: ${{ steps.zip_identity.outputs.zip_size }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BUILD_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $releaseVersion = $env:RELEASE_TAG.Substring(1)
+          if ($env:ZIP_SHA256 -notmatch '^[0-9a-f]{64}$') {
+            throw 'Release zip SHA-256 is missing or invalid'
+          }
+          $localZipHash = $env:ZIP_SHA256.ToLowerInvariant()
+          $localZipSize = [int64]::Parse($env:ZIP_SIZE, [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($localZipSize -le 0) { throw 'Release zip size is invalid' }
+          $localZipPath = Join-Path $PWD $env:ZIP_NAME
+          if (-not (Test-Path -LiteralPath $localZipPath -PathType Leaf)) {
+            throw "Local release zip not found: $localZipPath"
+          }
+          $actualLocalHash = (Get-FileHash -LiteralPath $localZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $actualLocalSize = (Get-Item -LiteralPath $localZipPath -Force).Length
+          if ($actualLocalHash -ne $localZipHash -or $actualLocalSize -ne $localZipSize) {
+            throw 'Local release zip changed after its identity was recorded'
+          }
+
+          function Assert-PublicVersionNotNewer {
+            # Re-read main and published releases immediately before mutations.
+            # A failed metadata push must not make an older release eligible later.
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Could not fetch main before release mutation' }
+            $mainJson = (git show origin/main:media/latest_version_checker.json) -join "`n"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the public checker from main' }
+            $mainMatch = [regex]::Match($mainJson, '"latest_version"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)"?')
+            if (-not $mainMatch.Success) { throw 'Could not read latest_version from main' }
+            $publicVersion = [double]::Parse($mainMatch.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+            $requestedVersion = [double]::Parse($releaseVersion, [System.Globalization.CultureInfo]::InvariantCulture)
+            if ($publicVersion -gt $requestedVersion) {
+              throw "Public main version $publicVersion is newer than requested release $releaseVersion"
+            }
+
+            $errorFile = [System.IO.Path]::GetTempFileName()
+            try {
+              $previousErrorActionPreference = $ErrorActionPreference
+              try {
+                $ErrorActionPreference = 'Continue'
+                $publishedTags = @(gh api "repos/$env:REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft == false) | .tag_name' 2>$errorFile)
+                $exitCode = $LASTEXITCODE
+              } finally {
+                $ErrorActionPreference = $previousErrorActionPreference
+              }
+              if ($exitCode -ne 0) {
+                $errorText = Get-Content -LiteralPath $errorFile -Raw -ErrorAction SilentlyContinue
+                throw "Could not inspect published releases (exit $exitCode): $errorText"
+              }
+              foreach ($publishedTag in $publishedTags) {
+                $tagText = [string]$publishedTag
+                $tagMatch = [regex]::Match($tagText, '^V([0-9]+(?:\.[0-9]+)?)$')
+                if (-not $tagMatch.Success) { continue }
+                $publishedVersion = [double]::Parse($tagMatch.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+                if ($publishedVersion -gt $requestedVersion) {
+                  throw "Published release $tagText is newer than requested release $releaseVersion"
+                }
+              }
+            } finally {
+              Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+            }
+          }
+          Assert-PublicVersionNotNewer
+
+          # Resolve the tag without changing it. Keep both the tag object SHA
+          # and its peeled commit: GITHUB_SHA can identify either form for an
+          # annotated tag, while the checkout always contains the commit.
+          $checkoutLines = @(git rev-parse HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the commit that was built' }
+          $checkoutCommit = $checkoutLines[0].Trim()
+          $tagRefs = @(git ls-remote --tags origin "refs/tags/$env:RELEASE_TAG" "refs/tags/$env:RELEASE_TAG^{}")
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the release tag' }
+          $tagObjectSha = $null
+          $tagCommit = $null
+          foreach ($line in $tagRefs) {
+            $parts = $line -split '\s+'
+            if ($parts.Count -ne 2) { continue }
+            if ($parts[1] -eq "refs/tags/$env:RELEASE_TAG") {
+              $tagObjectSha = $parts[0]
+            } elseif ($parts[1] -eq "refs/tags/$env:RELEASE_TAG^{}") {
+              $tagCommit = $parts[0]
+            }
+          }
+          $tagExists = [bool]$tagObjectSha
+          if (-not $tagCommit) { $tagCommit = $tagObjectSha }
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            if ($env:REF_TYPE -ne 'branch' -or $env:REF_NAME -ne 'main') {
+              throw 'Manual releases can only be dispatched from main'
+            }
+            if ($env:BUILD_SHA -ne $checkoutCommit) {
+              throw "Manual dispatch SHA $($env:BUILD_SHA) does not match checkout $checkoutCommit"
+            }
+            $mainLines = @(git rev-parse origin/main)
+            if ($LASTEXITCODE -ne 0 -or $mainLines.Count -ne 1) {
+              throw 'Could not resolve origin/main for manual release validation'
+            }
+            $mainCommit = $mainLines[0].Trim()
+            if ($mainCommit -ne $checkoutCommit) {
+              throw "Manual release commit $checkoutCommit does not match origin/main $mainCommit"
+            }
+          }
+
+          if ($tagExists) {
+            if ($tagCommit -ne $checkoutCommit) {
+              throw "Tag $($env:RELEASE_TAG) points to $tagCommit, but this workflow checked out $checkoutCommit"
+            }
+            # Accept a commit SHA or an annotated tag object SHA from the event,
+            # but never a different commit/tag.
+            if ($env:BUILD_SHA -ne $checkoutCommit -and $env:BUILD_SHA -ne $tagObjectSha) {
+              throw "Tag $($env:RELEASE_TAG) does not match workflow SHA $($env:BUILD_SHA)"
+            }
+          } elseif ($env:EVENT_NAME -ne 'workflow_dispatch') {
+            throw "Tag $($env:RELEASE_TAG) is missing for a tag-push release"
+          }
+
+          # Read the release through the REST API so a network/auth/API error
+          # is not mistaken for a missing release and followed by a create.
+          function Get-ReleaseForTag {
+            param([switch]$AllowMissing)
+            $errorFile = [System.IO.Path]::GetTempFileName()
+            try {
+              # Windows PowerShell turns native stderr redirected to a file into
+              # a terminating error when ErrorActionPreference is Stop. Keep the
+              # native error in the file, but handle its exit code explicitly.
+              $previousErrorActionPreference = $ErrorActionPreference
+              try {
+                $ErrorActionPreference = 'Continue'
+                $json = gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>$errorFile
+                $exitCode = $LASTEXITCODE
+              } finally {
+                $ErrorActionPreference = $previousErrorActionPreference
+              }
+              if ($exitCode -ne 0) {
+                $errorText = Get-Content -LiteralPath $errorFile -Raw -ErrorAction SilentlyContinue
+                if ($AllowMissing -and "$errorText" -match 'HTTP\s+404\b') {
+                  return $null
+                }
+                throw "Could not inspect release $($env:RELEASE_TAG) (exit $exitCode): $errorText"
+              }
+              return ($json -join "`n") | ConvertFrom-Json
+            } finally {
+              Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+            }
+          }
+
+          # Inspect before writing. Never replace a published asset: an
+          # existing uploaded asset is reused, and a missing one is added
+          # without --clobber so a failed upload cannot delete the old file.
+          $releaseData = Get-ReleaseForTag -AllowMissing
+          $releaseExists = $null -ne $releaseData
+          $releaseWasDraft = $releaseExists -and [bool]$releaseData.draft
+          $assets = @()
+          if ($releaseExists) {
+            if (-not $tagExists) {
+              throw "Release $($env:RELEASE_TAG) exists but its tag is missing"
+            }
+            if ($null -ne $releaseData.assets) { $assets = @($releaseData.assets) }
+          }
+          $assetName = [System.IO.Path]::GetFileName($env:ZIP_NAME)
+          $existingAsset = $assets | Where-Object { $_.name -eq $assetName } | Select-Object -First 1
+
+          # Check again after the release/tag inspection and immediately before
+          # the create/upload/publish mutations below.
+          Assert-PublicVersionNotNewer
+
+          $downloadUrl = "https://github.com/$($env:REPOSITORY)/releases/download/$($env:RELEASE_TAG)/$assetName"
+          function Assert-AssetIdentity {
+            param($Asset)
+
+            if ($Asset.state -ne 'uploaded') {
+              throw "Release asset $assetName exists but is not uploaded; refusing to replace it"
+            }
+            if ($null -ne $Asset.size -and [int64]$Asset.size -ne $localZipSize) {
+              throw "Release asset $assetName has size $($Asset.size), expected $localZipSize"
+            }
+
+            # GitHub normally supplies a SHA-256 digest. Older assets may not;
+            # in that case verify the actual bytes instead of trusting the name.
+            $digestMatch = [regex]::Match([string]$Asset.digest, '(?i)^sha256:([0-9a-f]{64})$')
+            if ($digestMatch.Success) {
+              $remoteHash = $digestMatch.Groups[1].Value.ToLowerInvariant()
+              if ($remoteHash -ne $localZipHash) {
+                throw "Release asset $assetName does not match the newly built ZIP (SHA-256 mismatch)"
+              }
+              Write-Host "Release asset $assetName matches the local ZIP SHA-256"
+              return
+            }
+
+            $tempDownload = [System.IO.Path]::GetTempFileName()
+            try {
+              # The API asset URL also works while the release is still draft;
+              # the public browser URL does not. Authentication is only needed
+              # for this fallback, never for the later public HEAD check.
+              $assetDownloadUri = if ($Asset.url) { [string]$Asset.url } else { $downloadUrl }
+              $requestHeaders = @{
+                Authorization = "Bearer $env:GH_TOKEN"
+                Accept = 'application/octet-stream'
+                'User-Agent' = 'RSTGameTranslation-release'
+              }
+              [void](Invoke-WebRequest -Uri $assetDownloadUri -Headers $requestHeaders -OutFile $tempDownload -UseBasicParsing)
+              $remoteSize = (Get-Item -LiteralPath $tempDownload -Force).Length
+              $remoteHash = (Get-FileHash -LiteralPath $tempDownload -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($remoteSize -ne $localZipSize -or $remoteHash -ne $localZipHash) {
+                throw "Release asset $assetName does not match the newly built ZIP (downloaded content mismatch)"
+              }
+            } finally {
+              Remove-Item -LiteralPath $tempDownload -Force -ErrorAction SilentlyContinue
+            }
+            Write-Host "Release asset $assetName matches the local ZIP after download verification"
+          }
+
+          if ($null -ne $existingAsset) {
+            Assert-AssetIdentity $existingAsset
+            Write-Host "Release asset $assetName already exists and matches; leaving it unchanged"
+          } else {
+            if (-not $releaseExists) {
+              $createArgs = @(
+                'release', 'create', $env:RELEASE_TAG,
+                '--title', "RST $($env:RELEASE_TAG)", '--generate-notes', '--draft'
+              )
+              if (-not $tagExists) {
+                # A manual branch dispatch must tag the exact commit that was
+                # built, never the mutable branch name. Tag-push releases have
+                # already required their tag to exist above.
+                $createArgs += @('--target', $env:BUILD_SHA)
+              }
+              & gh @createArgs
+              if ($LASTEXITCODE -ne 0) { throw "Could not create draft release $($env:RELEASE_TAG)" }
+              $releaseWasDraft = $true
+            }
+
+            # Create the release without an asset first, then add only the
+            # missing asset. This leaves a retryable draft if upload fails.
+            gh release upload $env:RELEASE_TAG $env:ZIP_NAME
+            if ($LASTEXITCODE -ne 0) { throw "Could not add missing asset $($env:ZIP_NAME)" }
+          }
+
+          # Confirm the uploaded asset through the API before publishing a draft.
+          $releaseData = Get-ReleaseForTag
+          if ($null -eq $releaseData) { throw "Release $($env:RELEASE_TAG) disappeared during upload" }
+          $asset = @($releaseData.assets) | Where-Object {
+            $_.name -eq $assetName -and $_.state -eq 'uploaded'
+          } | Select-Object -First 1
+          if (-not $asset) {
+            throw "Release asset $assetName is missing or has not finished uploading"
+          }
+          Assert-AssetIdentity $asset
+
+          # A new release and an existing draft become public only after the
+          # asset is present. Existing published releases are left published.
+          if ($releaseWasDraft) {
+            Assert-PublicVersionNotNewer
+            gh release edit $env:RELEASE_TAG --draft=false --latest
+            if ($LASTEXITCODE -ne 0) { throw "Could not publish release $($env:RELEASE_TAG)" }
+          }
+
+          # Verify the same public URL used by SplashManager before the publish
+          # job is allowed to update latest_version_checker.json.
+          $verified = $false
+          for ($attempt = 1; $attempt -le 6; $attempt++) {
+            try {
+              $response = Invoke-WebRequest -Uri $downloadUrl -Method Head -UseBasicParsing
+              if ($response.StatusCode -eq 200) {
+                $verified = $true
+                break
+              }
+            } catch {
+              Write-Host "Release asset is not publicly available yet (attempt $attempt): $($_.Exception.Message)"
+            }
+            Start-Sleep -Seconds 10
+          }
+          if (-not $verified) {
+            throw "Release asset URL did not become available: $downloadUrl"
+          }
+          Write-Host "Verified release asset: $downloadUrl"
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [package]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Verify release asset before publishing metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.package.outputs.tag }}
+          ZIP_NAME: RSTGameTranslation_v${{ needs.package.outputs.version }}.zip
+          ZIP_SHA256: ${{ needs.package.outputs.zip_sha256 }}
+          ZIP_SIZE: ${{ needs.package.outputs.zip_size }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${REPOSITORY}/releases/tags/${RELEASE_TAG}" > release.json
+          rm -f asset_download_needed
+          node -e '
+            const fs = require("fs");
+            const release = JSON.parse(fs.readFileSync("release.json", "utf8"));
+            if (release.draft) {
+              throw new Error(`Release ${process.env.RELEASE_TAG} is still draft`);
+            }
+            const assets = release.assets || [];
+            const asset = assets.find(item => item.name === process.env.ZIP_NAME && item.state === "uploaded");
+            if (!asset) {
+              throw new Error(`Release asset ${process.env.ZIP_NAME} is missing`);
+            }
+            const expectedHash = process.env.ZIP_SHA256.toLowerCase();
+            const expectedSize = Number(process.env.ZIP_SIZE);
+            if (!/^[0-9a-f]{64}$/.test(expectedHash) || !Number.isSafeInteger(expectedSize) || expectedSize <= 0) {
+              throw new Error("Release ZIP identity is missing or invalid");
+            }
+            if (typeof asset.size === "number" && asset.size !== expectedSize) {
+              throw new Error(`Release asset size ${asset.size} does not match ${expectedSize}`);
+            }
+            const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || "");
+            if (digest) {
+              if (digest[1].toLowerCase() !== expectedHash) {
+                throw new Error(`Release asset ${process.env.ZIP_NAME} does not match the built ZIP`);
+              }
+              console.log("Release asset digest matches the built ZIP");
+            } else {
+              // Older assets may not have a digest. The shell step below
+              // downloads and hashes the bytes instead of trusting the name.
+              fs.writeFileSync("asset_download_needed", "true");
+            }
+          '
+          if [ -f asset_download_needed ]; then
+            curl --fail --silent --show-error --location \
+              "https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${ZIP_NAME}" \
+              --output downloaded_release.zip
+            actual_hash="$(sha256sum downloaded_release.zip | awk '{print $1}')"
+            actual_size="$(stat -c %s downloaded_release.zip)"
+            if [ "$actual_hash" != "$ZIP_SHA256" ] || [ "$actual_size" != "$ZIP_SIZE" ]; then
+              echo "Downloaded release asset does not match the built ZIP" >&2
+              exit 1
+            fi
+          fi
+          curl --fail --silent --show-error --location --head \
+            "https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}/${ZIP_NAME}" > /dev/null
+
+      - name: Publish version metadata after release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          assert_release_is_not_older() {
+            gh api "repos/${REPOSITORY}/releases?per_page=100" --paginate \
+              --jq '.[] | select(.draft == false) | .tag_name' > published_release_tags.txt
+            node -e '
+              const fs = require("fs");
+              const requested = Number(process.env.RELEASE_VERSION);
+              if (!Number.isFinite(requested)) {
+                throw new Error("Release version is invalid");
+              }
+              const checker = JSON.parse(fs.readFileSync("media/latest_version_checker.json", "utf8"));
+              const current = Number(checker.latest_version);
+              if (!Number.isFinite(current)) {
+                throw new Error("Version checker contains an invalid version");
+              }
+              if (current > requested) {
+                throw new Error(`Refusing to publish ${requested} while main contains ${current}`);
+              }
+              const tags = fs.readFileSync("published_release_tags.txt", "utf8")
+                .split(/\r?\n/).map(tag => tag.trim()).filter(Boolean);
+              for (const tag of tags) {
+                const match = /^V(\d+(?:\.\d+)?)$/.exec(tag);
+                if (!match) continue;
+                const published = Number(match[1]);
+                if (!Number.isFinite(published)) {
+                  throw new Error(`Invalid published release tag: ${tag}`);
+                }
+                if (published > requested) {
+                  throw new Error(`Published release ${tag} is newer than ${process.env.RELEASE_VERSION}`);
+                }
+              }
+            '
+          }
+
+          git pull --ff-only origin main
+          assert_release_is_not_older
+
+          # Keep the existing JSON formatting and only change latest_version.
+          node -e '
+            const fs = require("fs");
+            const file = "media/latest_version_checker.json";
+            const text = fs.readFileSync(file, "utf8");
+            const version = process.env.RELEASE_VERSION;
+            const current = JSON.parse(text).latest_version;
+            // SplashManager.CurrentVersion is a double; use the same numeric
+            // ordering as the release guard instead of comparing minor parts.
+            const currentNumber = Number(current);
+            const releaseNumber = Number(version);
+            if (!Number.isFinite(currentNumber) || !Number.isFinite(releaseNumber)) {
+              throw new Error("Version checker contains an invalid version");
+            }
+            if (currentNumber > releaseNumber) {
+              throw new Error(`Refusing to downgrade latest_version from ${current} to ${version}`);
+            }
+            const versionPattern = /("latest_version"\s*:\s*)"?[0-9]+(?:\.[0-9]+)?"?/;
+            if (!versionPattern.test(text)) {
+              throw new Error("Could not find latest_version in version checker JSON");
+            }
+            const updated = text.replace(versionPattern, `$1${version}`);
+            fs.writeFileSync(file, updated);
+          '
+
+          # Update landing pages and README badges with the same version just
+          # published to JSON. The script also fails if a badge is not found.
+          node update-version.js "$RELEASE_VERSION"
+
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add media/latest_version_checker.json README.md README_vi.md index.html index_vi.html
+          if git diff --cached --quiet; then
+            echo "Version metadata is already up to date"
+            exit 0
+          fi
+
+          # Re-check immediately before committing/pushing. A non-fast-forward
+          # push is still rejected if another main commit arrives meanwhile.
+          assert_release_is_not_older
+          git commit -m "Publish release $RELEASE_VERSION"
+          git push origin HEAD:main

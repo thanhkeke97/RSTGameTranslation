@@ -379,6 +379,17 @@ namespace RSTGameTranslation
                         
                         var result = JsonSerializer.Deserialize<VersionInfo>(json, options);
                         Console.WriteLine($"Deserialized version: {result?.LatestVersion}, name: {result?.Name}, message: {result?.Message}");
+
+                        // The version checker is published from main and can be updated before a
+                        // release is ready. Do not advertise an update until its download asset
+                        // actually exists; otherwise older clients see a prompt that cannot work.
+                        if (result != null && result.LatestVersion > CurrentVersion &&
+                            !await ReleaseAssetExistsAsync(result.LatestVersion))
+                        {
+                            Console.WriteLine($"Release asset for {FormatVersion(result.LatestVersion)} is not available yet; ignoring update.");
+                            return null;
+                        }
+
                         return result;
                     }
                 }
@@ -425,10 +436,41 @@ namespace RSTGameTranslation
             });
         }
 
+        private static string GetReleaseAssetUrl(double version)
+        {
+            string versionStr = FormatVersion(version);
+            return $"https://github.com/thanhkeke97/RSTGameTranslation/releases/download/V{versionStr}/RSTGameTranslation_v{versionStr}.zip";
+        }
+
+        private async Task<bool> ReleaseAssetExistsAsync(double version)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var request = new HttpRequestMessage(HttpMethod.Head, GetReleaseAssetUrl(version));
+                using var response = await _httpClient.SendAsync(
+                    request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    return true;
+                }
+
+                Console.WriteLine($"Release asset check returned {(int)response.StatusCode} for {FormatVersion(version)}.");
+            }
+            catch (Exception ex)
+            {
+                // A missing asset, a network error, or a timeout must not produce an update prompt.
+                Console.WriteLine($"Release asset check failed for {FormatVersion(version)}: {ex.Message}");
+            }
+
+            return false;
+        }
+
         private async Task DownloadAndInstallUpdate(double version)
         {
             string versionStr = FormatVersion(version);
-            string downloadUrl = $"https://github.com/thanhkeke97/RSTGameTranslation/releases/download/V{versionStr}/RSTGameTranslation_v{versionStr}.zip";
+            string downloadUrl = GetReleaseAssetUrl(version);
             string tempDir = Path.Combine(Path.GetTempPath(), "RSTUpdate");
             string zipPath = Path.Combine(tempDir, $"RSTGameTranslation_v{versionStr}.zip");
             string extractDir = Path.Combine(tempDir, "extracted");
