@@ -478,31 +478,32 @@ jobs:
               throw "Public main version $publicVersion is newer than requested release $releaseVersion"
             }
 
-            $errorFile = [System.IO.Path]::GetTempFileName()
+            $publishedOutput = @()
+            $exitCode = 1
+            $previousErrorActionPreference = $ErrorActionPreference
             try {
-              $previousErrorActionPreference = $ErrorActionPreference
-              try {
-                $ErrorActionPreference = 'Continue'
-                $publishedTags = @(gh api "repos/$env:REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft == false) | .tag_name' 2>$errorFile)
-                $exitCode = $LASTEXITCODE
-              } finally {
-                $ErrorActionPreference = $previousErrorActionPreference
-              }
-              if ($exitCode -ne 0) {
-                $errorText = Get-Content -LiteralPath $errorFile -Raw -ErrorAction SilentlyContinue
-                throw "Could not inspect published releases (exit $exitCode): $errorText"
-              }
-              foreach ($publishedTag in $publishedTags) {
-                $tagText = [string]$publishedTag
-                $tagMatch = [regex]::Match($tagText, '^V([0-9]+(?:\.[0-9]+)?)$')
-                if (-not $tagMatch.Success) { continue }
-                $publishedVersion = [double]::Parse($tagMatch.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
-                if ($publishedVersion -gt $requestedVersion) {
-                  throw "Published release $tagText is newer than requested release $releaseVersion"
-                }
-              }
+              $ErrorActionPreference = 'Continue'
+              # Merge native stderr into the output. Redirecting it to a file
+              # can turn gh's errors into PowerShell NativeCommandError records
+              # before the exit code and error text can be handled explicitly.
+              $publishedOutput = @(gh api "repos/$env:REPOSITORY/releases?per_page=100" --paginate --jq '.[] | select(.draft == false) | .tag_name' 2>&1)
+              $exitCode = $LASTEXITCODE
             } finally {
-              Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+              $ErrorActionPreference = $previousErrorActionPreference
+            }
+            if ($exitCode -ne 0) {
+              $errorText = ($publishedOutput | Out-String)
+              throw "Could not inspect published releases (exit $exitCode): $errorText"
+            }
+            $publishedTags = @($publishedOutput | ForEach-Object { [string]$_ })
+            foreach ($publishedTag in $publishedTags) {
+              $tagText = [string]$publishedTag
+              $tagMatch = [regex]::Match($tagText, '^V([0-9]+(?:\.[0-9]+)?)$')
+              if (-not $tagMatch.Success) { continue }
+              $publishedVersion = [double]::Parse($tagMatch.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+              if ($publishedVersion -gt $requestedVersion) {
+                throw "Published release $tagText is newer than requested release $releaseVersion"
+              }
             }
           }
           Assert-PublicVersionNotNewer
@@ -562,30 +563,27 @@ jobs:
           # is not mistaken for a missing release and followed by a create.
           function Get-ReleaseForTag {
             param([switch]$AllowMissing)
-            $errorFile = [System.IO.Path]::GetTempFileName()
+            $output = @()
+            $exitCode = 1
+            $previousErrorActionPreference = $ErrorActionPreference
             try {
-              # Windows PowerShell turns native stderr redirected to a file into
-              # a terminating error when ErrorActionPreference is Stop. Keep the
-              # native error in the file, but handle its exit code explicitly.
-              $previousErrorActionPreference = $ErrorActionPreference
-              try {
-                $ErrorActionPreference = 'Continue'
-                $json = gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>$errorFile
-                $exitCode = $LASTEXITCODE
-              } finally {
-                $ErrorActionPreference = $previousErrorActionPreference
-              }
-              if ($exitCode -ne 0) {
-                $errorText = Get-Content -LiteralPath $errorFile -Raw -ErrorAction SilentlyContinue
-                if ($AllowMissing -and "$errorText" -match 'HTTP\s+404\b') {
-                  return $null
-                }
-                throw "Could not inspect release $($env:RELEASE_TAG) (exit $exitCode): $errorText"
-              }
-              return ($json -join "`n") | ConvertFrom-Json
+              $ErrorActionPreference = 'Continue'
+              # Keep native stderr in the same output stream so a 404 can be
+              # distinguished from auth, network, and other API failures.
+              $output = @(gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" 2>&1)
+              $exitCode = $LASTEXITCODE
             } finally {
-              Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue
+              $ErrorActionPreference = $previousErrorActionPreference
             }
+            if ($exitCode -ne 0) {
+              $errorText = ($output | Out-String)
+              if ($AllowMissing -and $errorText -match 'HTTP\s+404\b') {
+                return $null
+              }
+              throw "Could not inspect release $($env:RELEASE_TAG) (exit $exitCode): $errorText"
+            }
+            $jsonText = ($output | ForEach-Object { [string]$_ }) -join "`n"
+            return ($jsonText | ConvertFrom-Json)
           }
 
           # Inspect before writing. Never replace a published asset: an
